@@ -68,7 +68,9 @@ fun ImageOptimiserPage(vm: ImageOptimiserVM = viewModel()) {
     val columns = if (configuration.orientation == Configuration.ORIENTATION_PORTRAIT) 3 else 6
     val thumbnailSize = configuration.screenWidthDp.dp / columns
 
-    val selectedSizeBytes = (images?.filter { it.id in selectedIds.value }?.sumOf { it.size } ?: 0L) * 1024L
+    // Bytes are real bytes in the index — no unit conversion (FM-007)
+    val selectedSizeBytes = images?.filter { it.id in selectedIds.value }
+        ?.sumOf { runCatching { java.io.File(it.id).length() }.getOrDefault(it.size) } ?: 0L
     val estimatedSavings = ImageOptimizer.estimatedSavings(selectedSizeBytes)
 
     Scaffold(
@@ -129,6 +131,7 @@ fun ImageOptimiserPage(vm: ImageOptimiserVM = viewModel()) {
                                 file = file,
                                 thumbnailSize = thumbnailSize,
                                 isSelected = file.id in selectedIds.value,
+                                selectionModeOn = true,
                                 enabled = true,
                                 onCheckedChangeListener = { _ -> vm.toggleSelection(file.id) },
                                 category = "category_images",

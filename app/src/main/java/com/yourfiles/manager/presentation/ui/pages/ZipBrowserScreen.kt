@@ -41,9 +41,11 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.yourfiles.manager.R
 import com.yourfiles.manager.app.uim3.theme.AppColors
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import androidx.compose.ui.res.stringResource
 
 /**
  * Data class representing a single entry inside a ZIP archive.
@@ -98,6 +100,7 @@ fun ZipBrowserScreen(
     val file = remember(filePath) { File(filePath) }
     val zipFileName = remember(filePath) { file.name }
 
+    var retryKey by remember(filePath) { mutableStateOf(0) }
     var entries by remember(filePath) { mutableStateOf<List<ZipEntryItem>?>(null) }
     var loading by remember(filePath) { mutableStateOf(true) }
     var error by remember(filePath) { mutableStateOf<String?>(null) }
@@ -105,16 +108,16 @@ fun ZipBrowserScreen(
     var totalSize by remember(filePath) { mutableStateOf(0L) }
 
     // Read ZIP contents on background thread
-    LaunchedEffect(filePath) {
+    LaunchedEffect(filePath, retryKey) {
         loading = true
         error = null
         try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val zip = ZipFile(file)
                 val items = zip.entries().toList()
-                    .filter { !it.name.trimEnd('/').contains('/') || it.isDirectory }
-                    // For nested entries, show only the top-level path segment
-                    // Actually let's show ALL entries flat — user can see full path
+                    // Show ALL entries flat with their full paths — the old
+                    // filter silently hid every file inside subfolders while
+                    // the header count kept including them (FM-110).
                     .map { entry ->
                         ZipEntryItem(
                             name = entry.name,
@@ -127,15 +130,13 @@ fun ZipBrowserScreen(
                     // Sort: directories first, then files, both alphabetically
                     .sortedWith(compareByDescending<ZipEntryItem> { it.isDirectory }.thenBy { it.name.lowercase() })
 
-                // Filter: if there are nested entries, show only top-level
-                // But user wants to see contents, so show everything
-                totalEntries = zip.size()
+                totalEntries = items.size
                 totalSize = items.filter { !it.isDirectory }.sumOf { it.size }
                 entries = items
                 zip.close()
             }
         } catch (e: Exception) {
-            error = "Failed to read ZIP: ${e.localizedMessage}"
+            error = e.localizedMessage
         } finally {
             loading = false
         }
@@ -155,7 +156,7 @@ fun ZipBrowserScreen(
                         )
                         if (totalEntries > 0) {
                             Text(
-                                text = "$totalEntries entries · ${formatSize(totalSize)}",
+                                text = stringResource(R.string.zip_entries_count, totalEntries, formatSize(totalSize)),
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -181,22 +182,26 @@ fun ZipBrowserScreen(
             when {
                 currentError != null -> {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(currentError, color = AppColors.Error, fontSize = 14.sp)
+                        Text(
+                            stringResource(R.string.zip_failed, currentError),
+                            color = AppColors.Error,
+                            fontSize = 14.sp,
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(onClick = {
-                            // Retry
-                        }) { Text("Retry", color = MaterialTheme.colorScheme.primary) }
+                        TextButton(onClick = { retryKey++ }) {
+                            Text(stringResource(R.string.action_retry), color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
                 currentLoading -> {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Reading archive...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                        Text(stringResource(R.string.zip_reading), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                     }
                 }
                 currentEntries.isNullOrEmpty() -> {
-                    Text("Empty archive", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                    Text(stringResource(R.string.zip_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                 }
                 else -> {
                     LazyColumn(

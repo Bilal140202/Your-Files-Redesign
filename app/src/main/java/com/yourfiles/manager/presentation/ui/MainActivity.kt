@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
             ActivityResultContracts.StartActivityForResult()
         ) { _ ->
             hasStoragePermissionState.value = isStoragePermissionGranted()
-            if (hasStoragePermission.value) {
+            if (hasStoragePermissionState.value) {
                 onStoragePermissionGranted(force = true)
             }
         }

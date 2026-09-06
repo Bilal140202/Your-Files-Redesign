@@ -12,14 +12,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.res.stringResource
+import com.yourfiles.manager.R
 import com.yourfiles.manager.app.uim3.theme.Spacing
+import androidx.compose.ui.text.font.FontWeight
 
 /**
  * Reusable scaffold that eliminates the repeated Scaffold + TopAppBar + BackButton pattern.
@@ -30,6 +34,7 @@ import com.yourfiles.manager.app.uim3.theme.Spacing
  * @param onOpenDrawer If provided (and [onBack] is null), shows a hamburger-menu icon.
  * @param actions     Optional composable slot for top-app-bar trailing actions.
  * @param floatingActionButton Optional floating action button composable.
+ * @param snackbarHostState Optional host so screens can show snackbars.
  * @param content     The main screen content, receiving [PaddingValues] from the scaffold.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,9 +46,12 @@ fun ScreenScaffold(
     onOpenDrawer: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
         topBar = {
             TopAppBar(
                 title = {
@@ -51,14 +59,14 @@ fun ScreenScaffold(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         if (subtitle != null) {
                             Spacer(modifier = Modifier.height(Spacing.xs))
                             Text(
                                 text = subtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -68,24 +76,24 @@ fun ScreenScaffold(
                         IconButton(onClick = onBack) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = stringResource(R.string.cd_back),
                             )
                         }
                     } else if (onOpenDrawer != null) {
                         IconButton(onClick = onOpenDrawer) {
                             Icon(
                                 Icons.Filled.Menu,
-                                contentDescription = "Menu",
+                                contentDescription = stringResource(R.string.cd_menu),
                             )
                         }
                     }
                 },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             )
         },

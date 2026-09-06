@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,6 +28,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -42,12 +44,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import com.yourfiles.manager.R
 import com.yourfiles.manager.app.itemSpacing
 import com.yourfiles.manager.data.model.LocalFile
 import com.yourfiles.manager.presentation.ui.components.BackNavigationIconCompose
@@ -69,8 +73,10 @@ import java.io.File
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WhatsAppCleanerPage(vm: WhatsAppCleanerVM = viewModel()) {
-
+fun WhatsAppCleanerPage(
+    onOpenDrawer: () -> Unit = {},
+    vm: WhatsAppCleanerVM = viewModel(),
+) {
     val allFiles by vm.allFiles.collectAsState()
     val selectedModeOn = remember { vm.selectedModeOn }
     val selectedFiles = remember { vm.selectedFiles }
@@ -82,22 +88,26 @@ fun WhatsAppCleanerPage(vm: WhatsAppCleanerVM = viewModel()) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("WhatsApp Cleaner") },
+                title = { Text(stringResource(R.string.whatsapp_title)) },
                 actions = {
                     if (!selectedModeOn.value) {
                         TextButton(onClick = { selectedModeOn.value = true }) {
-                            Text("Select")
+                            Text(stringResource(R.string.action_select))
                         }
                     } else {
                         TextButton(onClick = {
                             selectedModeOn.value = false
                             selectedFiles.value = emptySet()
                         }) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.action_cancel))
                         }
                     }
                 },
-                navigationIcon = { BackNavigationIconCompose() },
+                navigationIcon = {
+                    IconButton(onClick = onOpenDrawer) {
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.cd_menu))
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -201,7 +211,7 @@ private fun CategoryChipRow(
                                 MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("${category.label} ($count)")
+                        Text(stringResource(category.labelRes) + " ($count)")
                     }
                 },
                 shape = RoundedCornerShape(20.dp),
@@ -336,14 +346,13 @@ private fun WhatsAppNotFoundState() {
         )
         Spacer(modifier = Modifier.padding(vertical = 16.dp))
         Text(
-            text = "WhatsApp not found",
+            text = stringResource(R.string.whatsapp_not_found),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.padding(vertical = 8.dp))
         Text(
-            text = "Could not find WhatsApp media on this device.\n" +
-                "Make sure WhatsApp is installed and media files have been received.",
+            text = stringResource(R.string.whatsapp_not_found_description),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -365,7 +374,7 @@ private fun WhatsAppScanningState() {
         )
         Spacer(modifier = Modifier.padding(vertical = 16.dp))
         Text(
-            text = "Scanning WhatsApp media\u2026",
+            text = stringResource(R.string.whatsapp_scanning),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -389,13 +398,13 @@ private fun WhatsAppEmptyCategoryState(category: WhatsAppCategory) {
         )
         Spacer(modifier = Modifier.padding(vertical = 12.dp))
         Text(
-            text = "No ${category.label.lowercase()} found",
+            text = stringResource(R.string.whatsapp_empty_category, stringResource(category.labelRes).lowercase()),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.padding(vertical = 6.dp))
         Text(
-            text = "WhatsApp ${category.label.lowercase()} will appear here once received",
+            text = stringResource(R.string.whatsapp_empty_category_hint, stringResource(category.labelRes).lowercase()),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

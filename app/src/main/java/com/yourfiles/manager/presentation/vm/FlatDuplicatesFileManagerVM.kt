@@ -1,16 +1,17 @@
 package com.yourfiles.manager.presentation.vm
 
-import android.util.Log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yourfiles.manager.app.App
 import com.yourfiles.manager.data.model.LocalFile
+import com.yourfiles.manager.data.model.toLocalFile
 import com.yourfiles.manager.data.repository.LocalFilesRepoImpl
 import com.yourfiles.manager.domain.interactors.BestFileSelector
 import com.yourfiles.manager.domain.interactors.FileUseCases
 import com.yourfiles.manager.utils.SavedMemoryTracker
 import com.yourfiles.manager.utils.TrashManager
+import com.yourfiles.manager.utils.partialMd5
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -18,15 +19,28 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
+/**
+ * Duplicates cleaner VM.
+ *
+ * Delete order fix (FM-005): trash first, DB row removal second, and only
+ * files that actually moved are counted as "saved".
+ */
 class FlatDuplicatesFileManagerVM : ViewModel() {
 
     val selectedFileIds = mutableStateOf(setOf<String>())
     val uncheckedFiles = mutableSetOf<String>()
     val showDeleteDialog = mutableStateOf(false)
     val isDeleting = mutableStateOf(false)
-    val autoSelectResult = mutableStateOf<String?>(null)
+
+    /** Structured result of auto-select, formatted by the UI layer. */
+    data class AutoSelectStats(val keptOriginals: Int, val selectedCopies: Int)
+    val autoSelectStats = mutableStateOf<AutoSelectStats?>(null)
+
     val showUndoSnackbar = mutableStateOf(false)
     val lastTrashedEntries = mutableStateOf<Map<String, String>>(emptyMap())
+
+    /** Non-null when the last delete produced failures (partial or total). */
+    val deleteFailures = mutableStateOf<Int?>(null)
 
     private val fileUseCases =
         FileUseCases(LocalFilesRepoImpl(App.instance.db.localFilesDao()))
@@ -55,7 +69,7 @@ class FlatDuplicatesFileManagerVM : ViewModel() {
     }
 
     /**
-     * Auto-Select Best: Score files by quality/location and keep only the best,
+     * Auto-Select Best: score files by quality/location and keep only the best,
      * selecting all others for deletion.
      */
     fun autoSelectBest() {
@@ -67,14 +81,13 @@ class FlatDuplicatesFileManagerVM : ViewModel() {
             val originalsCount = groups.values.count { it.size > 1 }
 
             selectedFileIds.value = allDeleteIds
-            autoSelectResult.value = "Keeping $originalsCount originals, selected ${allDeleteIds.size} duplicates to clean"
+            autoSelectStats.value = AutoSelectStats(originalsCount, allDeleteIds.size)
         }
     }
 
     fun toggleGroupSelection(groupFiles: List<LocalFile>) {
         if (groupFiles.size <= 1) return
-        val filesExceptFirst = groupFiles.drop(1)
-        val ids = filesExceptFirst.map { it.id }.toSet()
+        val ids = groupFiles.drop(1).map { it.id }.toSet()
         val allExceptFirstSelected = ids.all { selectedFileIds.value.contains(it) }
         if (allExceptFirstSelected) {
             selectedFileIds.value -= ids
@@ -87,13 +100,7 @@ class FlatDuplicatesFileManagerVM : ViewModel() {
 
     fun areAllExceptFirstSelected(groupFiles: List<LocalFile>): Boolean {
         if (groupFiles.size <= 1) return false
-
-        val filesExceptFirst = groupFiles.drop(1)
-        val currentSelection = selectedFileIds.value
-
-        return filesExceptFirst.all { file ->
-            currentSelection.contains(file.id)
-        }
+        return groupFiles.drop(1).all { selectedFileIds.value.contains(it.id) }
     }
 
     fun toggleAllGroups() {
@@ -116,21 +123,6 @@ class FlatDuplicatesFileManagerVM : ViewModel() {
         }
     }
 
-
-    fun deleteFile(localFile: LocalFile) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val sizeBytes = File(localFile.id).length()
-            launch { fileUseCases.deleteFile(localFile.id) }.join()
-            // Move to recycle bin instead of permanent delete
-            TrashManager.moveToTrash(setOf(localFile.id))
-            SavedMemoryTracker.addSavedBytes(sizeBytes)
-            withContext(Dispatchers.Main) {
-                selectedFileIds.value -= localFile.id
-                uncheckedFiles.remove(localFile.id)
-            }
-        }
-    }
-
     fun deleteFiles(ids: Set<String>) {
         showDeleteDialog.value = true
         pendingDeleteFiles = ids
@@ -138,20 +130,23 @@ class FlatDuplicatesFileManagerVM : ViewModel() {
 
     fun confirmDeleteFiles() {
         viewModelScope.launch(Dispatchers.IO) {
-            val totalBytes = pendingDeleteFiles.sumOf { File(it).length() }
             withContext(Dispatchers.Main) { isDeleting.value = true }
 
-            // Move to trash instead of permanent delete
-            val trashedEntries = TrashManager.moveToTrash(pendingDeleteFiles)
+            // 1. Trash first — the filesystem operation is the source of truth.
+            val result = TrashManager.moveToTrash(pendingDeleteFiles)
 
-            // Remove from database
-            launch {
-                fileUseCases.deleteFiles(pendingDeleteFiles.toList())
-            }.join()
+            // 2. DB rows removed only for files that actually moved (FM-004).
+            if (result.moved.isNotEmpty()) {
+                fileUseCases.deleteFiles(result.moved.keys.toList())
+            }
 
-            SavedMemoryTracker.addSavedBytes(totalBytes)
+            // 3. Count only real savings (FM-005).
+            val savedBytes = result.moved.values.sumOf { trashPath ->
+                TrashManager.sizeOf(File(trashPath))
+            }
+            SavedMemoryTracker.addSavedBytes(savedBytes)
 
-            // Wait for Room to emit updated list
+            // 4. Wait for Room to emit the updated list so selection stays valid.
             val snapshotBeforeDelete = duplicateFiles.value
             val updatedGroups = withTimeoutOrNull(3000) {
                 duplicateFiles.first { it != snapshotBeforeDelete }
@@ -160,14 +155,14 @@ class FlatDuplicatesFileManagerVM : ViewModel() {
 
             withContext(Dispatchers.Main) {
                 selectedFileIds.value = selectedFileIds.value.intersect(validIds)
-                uncheckedFiles.removeAll(pendingDeleteFiles)
+                uncheckedFiles.removeAll(result.moved.keys)
                 showDeleteDialog.value = false
                 pendingDeleteFiles = emptySet()
                 isDeleting.value = false
+                deleteFailures.value = if (result.failed.isEmpty()) null else result.failed.size
 
-                // Show undo snackbar
-                if (trashedEntries.isNotEmpty()) {
-                    lastTrashedEntries.value = trashedEntries
+                if (result.moved.isNotEmpty()) {
+                    lastTrashedEntries.value = result.moved
                     showUndoSnackbar.value = true
                 }
             }
@@ -179,9 +174,20 @@ class FlatDuplicatesFileManagerVM : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val entries = lastTrashedEntries.value
             TrashManager.undoTrash(entries)
-            // Re-add files to database by triggering a rescan
-            lastTrashedEntries.value = emptyMap()
+            // Re-index restored files so they show up again.
+            entries.keys.forEach { path ->
+                val f = File(path)
+                if (f.exists()) {
+                    runCatching { fileUseCases.insertFile(f.toLocalFile(md5 = f.partialMd5())) }
+                }
+            }
+            withContext(Dispatchers.Main) { lastTrashedEntries.value = emptyMap() }
         }
+    }
+
+    fun dismissUndo() {
+        showUndoSnackbar.value = false
+        lastTrashedEntries.value = emptyMap()
     }
 
     fun cancelDelete() {
@@ -190,5 +196,4 @@ class FlatDuplicatesFileManagerVM : ViewModel() {
     }
 
     private var pendingDeleteFiles = emptySet<String>()
-
 }

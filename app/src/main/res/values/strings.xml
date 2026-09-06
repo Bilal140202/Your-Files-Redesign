@@ -1,237 +1,151 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- ═══════════════ App identity ═══════════════ -->
     <string name="app_name">Your Files</string>
 
-    <!-- Permission -->
-    <string name="permission_title">Storage Permission Needed</string>
-    <string name="permission_description">We need access to your device storage to scan files and show you what can be cleaned.</string>
-    <string name="permission_grant_button">Grant Permission</string>
-
-    <!-- Home -->
-    <string name="home_free_up_title">Free Up Your Space</string>
-    <string name="home_free_up_description">Scan your device to find duplicate files, large files, and media you can safely remove.</string>
-    <string name="home_start_scan">Start Scan</string>
-    <string name="home_error_title">Something went wrong</string>
-    <string name="home_error_description">We couldn\'t load your storage data. Please try scanning again.</string>
-    <string name="home_scan_again">Scan Again</string>
-    <string name="home_freed_suffix">freed</string>
-
-    <!-- Scan Complete -->
-    <string name="scan_complete_title">Scan Complete</string>
-    <string name="scan_complete_subtitle">Found files you can delete to free up space</string>
-    <string name="scan_total_space_label">Total space you can free</string>
-    <string name="scan_start_cleaning">Start cleaning</string>
-    <string name="scan_categories_header">Categories</string>
-    <string name="scan_again">Scan Again</string>
-
-    <!-- Categories -->
-    <string name="category_duplicate_media">Duplicate Media</string>
-    <string name="category_large_images">Large Images</string>
-    <string name="category_large_videos">Large Videos</string>
-    <string name="category_large_files">Large Files</string>
-    <string name="category_screenshots">Screenshots</string>
-    <string name="category_optimise_images">Optimise Images</string>
-    <string name="category_whatsapp">WhatsApp Media</string>
-    <string name="category_empty_folders">Empty Folders</string>
-    <string name="empty_folders_found">%d empty folders found</string>
-
-    <!-- Review -->
-    <string name="review_clean_button">Review &amp; Clean</string>
-
-    <!-- Scanning -->
-    <string name="scanning_title">Analyzing Storage</string>
-    <string name="scanning_default_message">Finding unnecessary files…</string>
-    <string name="scanning_please_wait">Please wait, scanning your device for files you can delete</string>
-    <string name="scanning_found_so_far">Found So Far</string>
-    <string name="scanning_files_found">%d files found</string>
-
-    <!-- Detail / Delete -->
-    <string name="detail_delete_title">Delete File</string>
-    <string name="detail_deleting_title">Deleting…</string>
-    <string name="detail_please_wait">Please wait…</string>
-    <string name="detail_delete_confirmation">Are you sure you want to delete %s? You will not be able to recover it.</string>
-    <string name="detail_delete_button">Delete</string>
-
-    <!-- Actions -->
-    <string name="action_select">Select</string>
+    <!-- ═══════════════ Common actions ═══════════════ -->
     <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_select">Select</string>
+    <string name="action_deselect_all">Deselect all</string>
+    <string name="action_share">Share</string>
     <string name="action_delete">Delete</string>
-    <string name="action_deselect_all">Deselect All</string>
-    <string name="action_select_all">Select All</string>
-    <string name="action_skip">Skip</string>
-    <string name="action_next">Next</string>
-    <string name="action_get_started">Get Started</string>
 
-    <!-- Content Descriptions -->
-    <string name="cd_info">Info</string>
-    <string name="cd_delete">Delete</string>
-    <string name="cd_app_logo">App Logo</string>
-    <string name="cd_select_interval">Select Interval</string>
-    <string name="cd_close_search">Close search</string>
+    <!-- Content descriptions -->
+    <string name="cd_menu">Menu</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_back">Back</string>
     <string name="cd_clear">Clear</string>
+    <string name="cd_close_search">Close search</string>
     <string name="cd_selected">Selected</string>
     <string name="cd_not_selected">Not selected</string>
+    <string name="cd_select_range">Select range</string>
+    <string name="cd_toggle_layout">Toggle layout</string>
     <string name="cd_sort">Sort</string>
+    <string name="cd_info">Details</string>
+    <string name="cd_view_mode">Layout</string>
 
-    <!-- Delete Files -->
-    <string name="delete_files_title">Delete Files</string>
-    <string name="deleting_files_title">Deleting Files</string>
-    <string name="delete_files_confirmation">Are you sure you want to delete %1$d files (%2$s)? You will not be able to recover them.</string>
-    <string name="delete_files_confirmation_trash">Move %1$d files (%2$s) to Trash? You can undo within 5 seconds.</string>
-    <string name="deleting_files_progress">Deleting %1$d files, please wait…</string>
+    <!-- ═══════════════ Permission gate ═══════════════ -->
+    <string name="permission_title">Access to your files</string>
+    <string name="permission_description">Your Files needs access to your device storage to browse, organize, and clean your files. Your files never leave your device.</string>
+    <string name="permission_grant_button">Allow access</string>
 
-    <!-- Duplicates -->
-    <string name="duplicates_count_label">%d Duplicates</string>
-    <string name="duplicates_no_duplicates_found">No duplicates found</string>
-    <string name="duplicates_all_unique">All your files are unique</string>
-    <string name="duplicates_delete_files_with_size">Delete %1$d files · %2$s</string>
+    <!-- ═══════════════ Home ═══════════════ -->
+    <string name="home_internal_storage">Internal storage</string>
+    <string name="home_sd_card">SD card</string>
+    <string name="home_search_hint">Search your files</string>
+    <string name="home_used_of">%1$s used of %2$s</string>
+    <string name="home_free_remaining">%1$s free</string>
+    <string name="home_tool_duplicates">Duplicates</string>
+    <string name="home_tool_analyzer">Storage</string>
+    <string name="home_tool_optimise">Optimize</string>
+    <string name="home_tool_recycle_bin">Trash</string>
 
-    <!-- Auto-Select Best -->
-    <string name="auto_select_best">Auto-Select Best</string>
-    <string name="auto_select_best_description">Keeping %1$d originals, selected %2$d duplicates to clean</string>
-
-    <!-- Bottom Navigation -->
-    <string name="nav_clean">Clean</string>
-    <string name="nav_files">Files</string>
-    <string name="nav_duplicates">Duplicates</string>
-    <string name="nav_settings">Settings</string>
-
-    <!-- Trash / Safety -->
-    <string name="trash_title">Trash</string>
-    <string name="trash_empty">Trash is empty</string>
-    <string name="trash_deleted_moved">Moved to Trash</string>
-    <string name="trash_undo">Undo</string>
-    <string name="trash_keep_days">Files in trash are deleted after %d days</string>
-
-    <!-- Storage Analyzer -->
-    <string name="storage_analyzer">Storage Analyzer</string>
-
-    <!-- Settings -->
-    <string name="settings_title">Settings</string>
-    <string name="settings_dark_mode">Dark Mode</string>
-    <string name="settings_dark_mode_subtitle_day">Day</string>
-    <string name="settings_dark_mode_subtitle_night">Night</string>
-    <string name="settings_app_theme">App Theme</string>
-    <string name="settings_app_theme_subtitle">Choose a color theme</string>
-    <string name="settings_about">About</string>
-    <string name="settings_about_text">Your Files is a powerful, privacy-first file manager for Android. Browse, manage, clean, and organize your files with ease — no internet connection required, no data collected, and no ads.</string>
-    <string name="settings_privacy">Privacy</string>
-    <string name="settings_privacy_text">View full privacy policy online</string>
-
-    <!-- Optimise -->
-    <string name="optimise_title">Optimise Images</string>
-    <string name="optimise_button">Optimise</string>
-    <string name="optimise_dialog_title">Optimise Images</string>
-    <string name="optimising_dialog_title">Optimising…</string>
-    <string name="optimise_progress_text">Optimised %1$d of %2$d images…</string>
-    <string name="optimise_confirm_button">Optimise</string>
-    <string name="optimise_warning">This action is not reversible. The original images will be permanently replaced.</string>
-    <string name="optimise_all_done_title">All images are optimised</string>
-    <string name="optimise_all_done_subtitle">No JPEG images larger than 500 KB were found.</string>
-    <string name="optimise_fab_text">Optimise %1$d images · ~%2$s savings</string>
-    <string name="optimise_dialog_compress_description">This will compress %1$d JPEG images at %2$d%% quality, saving approximately %3$s.</string>
-
-    <!-- Onboarding -->
-    <string name="onboarding_duplicate_title">Duplicate Cleanup</string>
-    <string name="onboarding_duplicate_subtitle">Intelligently identify and remove redundant media files to free up storage instantly.</string>
-    <string name="onboarding_duplicate_photos_label">Duplicate Photos</string>
-    <string name="onboarding_large_files_title">Large File Manager</string>
-    <string name="onboarding_large_files_subtitle">Find massive zip files, videos, and downloads that are taking up precious gigabytes.</string>
-    <string name="onboarding_find_large_files">Find Large Files</string>
-    <string name="onboarding_media_optimizer_title">Media Optimizer</string>
-    <string name="onboarding_media_optimizer_subtitle">Identify oversized images and videos. Keep your memories, lose the storage bloat.</string>
-    <string name="onboarding_image_optimiser_label">Image Optimiser</string>
-    <string name="onboarding_original_label">Original</string>
-    <string name="onboarding_optimised_label">Optimised</string>
-    <string name="onboarding_space_saved">Space saved</string>
-    <string name="onboarding_optimise_now">Optimise Now</string>
-    <string name="onboarding_privacy_title">Privacy Guard</string>
-    <string name="onboarding_privacy_subtitle">Your data stays on your device. No internet, no tracking. Total local security.</string>
-    <string name="onboarding_100_local">100% Local</string>
-    <string name="onboarding_no_internet">No Internet Required</string>
-    <string name="onboarding_no_data_collection">No Data Collection</string>
-    <string name="onboarding_no_ad_tracking">No Ad Tracking</string>
-    <string name="onboarding_free_title">Truly Free</string>
-    <string name="onboarding_free_subtitle">No advertisements, no subscriptions, no hidden costs. A pure utility for the community.</string>
-    <string name="onboarding_100_free">100% FREE</string>
-    <string name="onboarding_free_forever">Forever. No catches.</string>
-    <string name="onboarding_no_advertisements">No Advertisements</string>
-    <string name="onboarding_no_subscription">No Subscription</string>
-    <string name="onboarding_no_hidden_costs">No Hidden Costs</string>
-    <string name="onboarding_offline_title">Offline First</string>
-    <string name="onboarding_offline_subtitle">Clean your device anywhere, anytime. No active internet connection or data usage required.</string>
-    <string name="onboarding_works_anywhere">Works Anywhere</string>
-    <string name="onboarding_inflight">In-flight mode</string>
-    <string name="onboarding_remote_outdoors">Remote outdoors</string>
-    <string name="onboarding_underground">Underground subway</string>
-    <string name="onboarding_family_title">Privacy First</string>
-    <string name="onboarding_family_subtitle">All file operations stay on your device. No data is collected, transmitted, or shared with any server.</string>
-    <string name="onboarding_family_policy">Family Policy</string>
-    <string name="onboarding_safe_all_ages">Safe for all ages</string>
-    <string name="onboarding_no_risky_permissions">Minimal permissions</string>
-    <string name="onboarding_no_ads_or_purchases">No ads or purchases</string>
-    <string name="onboarding_theme_title">Beautiful Themes</string>
-    <string name="onboarding_theme_subtitle">Choose from multiple color themes and switch between day and night modes.</string>
-    <string name="onboarding_follows_system_theme">Multiple Color Themes</string>
-    <string name="onboarding_material_you">Material You design</string>
-    <string name="onboarding_tablet_optimised">High-res tablet optimised</string>
-    <string name="onboarding_light_mode">Light</string>
-    <string name="onboarding_dark_mode">Dark</string>
-
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- Shared Category Labels                                               -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
+    <!-- ═══════════════ Categories ═══════════════ -->
     <string name="category_images">Images</string>
     <string name="category_videos">Videos</string>
-    <string name="category_documents">Documents</string>
-    <string name="category_music">Music</string>
     <string name="category_audio">Audio</string>
+    <string name="category_documents">Documents</string>
     <string name="category_apks">APKs</string>
     <string name="category_archives">Archives</string>
     <string name="category_other">Other</string>
+    <string name="category_large_files">Large files</string>
+    <string name="category_large_images">Large images</string>
+    <string name="category_screenshots">Screenshots</string>
+    <string name="category_duplicate_media">Duplicates</string>
+    <string name="category_whatsapp_media">WhatsApp media</string>
 
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- Home Screen (ESHomeScreen)                                           -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <string name="home_internal_storage">Internal Storage</string>
-    <string name="home_sd_card">SD Card</string>
-    <string name="home_free_of">%1$s free of %2$s</string>
-    <string name="home_tool_cleaner">Cleaner</string>
-    <string name="home_tool_analyzer">Analyzer</string>
-    <string name="home_tool_optimise">Optimise</string>
-    <string name="home_tool_recycle_bin">Recycle Bin</string>
-    <string name="cd_menu">Menu</string>
-    <string name="cd_search">Search</string>
-
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- Drawer (DrawerContent)                                               -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
+    <!-- ═══════════════ Drawer ═══════════════ -->
     <string name="drawer_home">Home</string>
     <string name="drawer_downloads">Downloads</string>
     <string name="drawer_settings">Settings</string>
-    <string name="drawer_storage_analyzer">Storage Analyzer</string>
-    <string name="drawer_image_optimiser">Image Optimiser</string>
-    <string name="drawer_file_manager_subtitle">File Manager v1.0</string>
-    <string name="drawer_section_categories">Categories</string>
-    <string name="drawer_section_tools">Tools</string>
-    <string name="drawer_section_other">Other</string>
+    <string name="drawer_storage_analyzer">Storage analyzer</string>
+    <string name="drawer_image_optimiser">Image optimizer</string>
+    <string name="drawer_section_browse">Browse</string>
+    <string name="drawer_section_categories_res">Categories</string>
+    <string name="drawer_section_clean">Clean</string>
+    <string name="drawer_section_tools_res">Tools</string>
+    <string name="drawer_section_general">General</string>
+    <string name="drawer_version_subtitle">Version %s</string>
 
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- Storage Analyzer (StorageAnalyzerScreen)                              -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
+    <!-- ═══════════════ File browser ═══════════════ -->
+    <string name="browser_new_folder">New folder</string>
+    <string name="browser_folder_name">Folder name</string>
+    <string name="browser_create">Create</string>
+    <string name="browser_rename">Rename</string>
+    <string name="browser_new_name">New name</string>
+    <string name="browser_more_options">More options</string>
+    <string name="browser_share">Share</string>
+    <string name="browser_details">Details</string>
+    <string name="browser_organize">Organize this folder</string>
+    <string name="browser_copy">Copy</string>
+    <string name="browser_cut">Cut</string>
+    <string name="browser_delete">Delete</string>
+    <string name="browser_more">More</string>
+    <string name="browser_paste">Paste</string>
+    <string name="browser_paste_copy_here">Paste here</string>
+    <string name="browser_paste_move_here">Move here</string>
+    <string name="browser_items_count">%d items</string>
+    <string name="browser_selected_count">%d selected</string>
+    <string name="browser_search_in">Search in %s</string>
+    <string name="browser_sort_by">Sort by</string>
+    <string name="browser_no_matches_found">No matches found</string>
+    <string name="browser_folder_empty">This folder is empty</string>
+    <string name="browser_try_different_search">Try a different search term</string>
+    <string name="browser_error">Cannot open this folder</string>
+    <string name="browser_retry">Retry</string>
+    <string name="browser_move_to_trash">Move to Trash</string>
+    <string name="browser_move_to_trash_confirmation">Move %d selected items to the Trash? You can restore them later.</string>
+
+    <!-- Paste / conflict -->
+    <string name="paste_conflict_title">Items already exist</string>
+    <string name="paste_conflict_body_one">“%s” already exists in this folder.</string>
+    <string name="paste_conflict_body_many">%d items with the same names already exist in this folder.</string>
+    <string name="paste_conflict_keep_both">Keep both</string>
+    <string name="paste_conflict_replace">Replace</string>
+    <string name="paste_conflict_skip">Skip</string>
+
+    <!-- Operation feedback -->
+    <string name="browser_paste_done">Copied %d item(s)</string>
+    <string name="browser_paste_failed">Paste failed</string>
+    <string name="browser_delete_done">Moved %d item(s) to Trash</string>
+    <string name="browser_delete_failed">Could not move items to Trash</string>
+    <string name="browser_op_partial_failure">%1$d done, %2$d failed</string>
+
+    <!-- Details sheet -->
+    <string name="details_name">Name</string>
+    <string name="details_type">Type</string>
+    <string name="details_size">Size</string>
+    <string name="details_modified">Modified</string>
+    <string name="details_path">Path</string>
+
+    <!-- ═══════════════ Sort (single phrasing everywhere) ═══════════════ -->
+    <string name="sort_name_asc">Name (A–Z)</string>
+    <string name="sort_name_desc">Name (Z–A)</string>
+    <string name="sort_size_asc">Size (smallest first)</string>
+    <string name="sort_size_desc">Size (largest first)</string>
+    <string name="sort_date_asc">Date (oldest first)</string>
+    <string name="sort_date_desc">Date (newest first)</string>
+    <string name="sort_type_asc">Type (A–Z)</string>
+    <string name="sort_type_desc">Type (Z–A)</string>
+
+    <!-- ═══════════════ Storage analyzer ═══════════════ -->
+    <string name="storage_analyzer">Storage analyzer</string>
     <string name="analyzer_scanning">Scanning storage…</string>
-    <string name="analyzer_error">Error</string>
+    <string name="analyzer_error">Something went wrong</string>
     <string name="analyzer_retry">Retry</string>
-    <string name="analyzer_category_breakdown">Category Breakdown</string>
-    <string name="analyzer_top_largest_files">Top %d Largest Files</string>
-    <string name="analyzer_recently_added">Recently Added</string>
-    <string name="analyzer_cleanup_suggestions">Cleanup Suggestions</string>
-    <string name="analyzer_rescan_storage">Rescan Storage</string>
     <string name="analyzer_total">Total</string>
     <string name="analyzer_used">Used</string>
     <string name="analyzer_available">Available</string>
     <string name="analyzer_scanned">Scanned</string>
     <string name="analyzer_scanned_files">Scanned %s files</string>
+    <string name="analyzer_category_breakdown">By category</string>
+    <string name="analyzer_top_largest_files">Largest files</string>
+    <string name="analyzer_recently_added">Recently added</string>
+    <string name="analyzer_cleanup_suggestions">Suggestions</string>
+    <string name="analyzer_rescan_storage">Rescan storage</string>
     <string name="analyzer_files_count">%d files</string>
     <string name="analyzer_percent_used">%d%% used</string>
     <string name="analyzer_scan_progress">%1$d%% · %2$s files</string>
@@ -239,99 +153,164 @@
     <string name="analyzer_yesterday">Yesterday</string>
     <string name="analyzer_days_ago">%d days ago</string>
     <string name="analyzer_back">Back</string>
+    <string name="analyzer_storage_not_accessible">Storage is not accessible</string>
 
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- Trash (TrashPage)                                                    -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <string name="trash_empty_description">Deleted files will appear here and can be restored</string>
+    <!-- ═══════════════ Trash ═══════════════ -->
+    <string name="trash_title">Trash</string>
+    <string name="trash_empty">Trash is empty</string>
+    <string name="trash_empty_description">Deleted files stay here for 30 days before being removed.</string>
     <string name="trash_empty_trash">Empty Trash</string>
-    <string name="trash_empty_trash_confirmation">Permanently delete all %d items in trash? This action cannot be undone.</string>
-    <string name="trash_empty_button">Empty</string>
-    <string name="trash_restore_file">Restore File</string>
+    <string name="trash_empty_trash_confirmation">Permanently delete all %d items? This cannot be undone.</string>
+    <string name="trash_empty_button">Empty Trash</string>
+    <string name="trash_restore_file">Restore this file?</string>
+    <string name="trash_restore_confirmation">It will return to its original location.</string>
     <string name="trash_restore">Restore</string>
     <string name="trash_restoring">Restoring…</string>
-    <string name="trash_moving_back">Moving file back to its original location</string>
+    <string name="trash_moving_back">Moving back…</string>
     <string name="trash_emptying">Emptying Trash…</string>
-    <string name="trash_permanently_deleting">Permanently deleting all trashed files</string>
-    <string name="trash_restore_confirmation">Restore \"%s\" to its original location?</string>
-    <plurals name="trash_item_count">
-        <item quantity="one">%d item</item>
-        <item quantity="other">%d items</item>
-    </plurals>
+    <string name="trash_permanently_deleting">Deleting forever…</string>
+    <string name="trash_items_summary">%1$d items · %2$s</string>
 
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- Settings (SettingsPage)                                              -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <string name="settings_behaviour">Behaviour</string>
-    <string name="settings_appearance">Appearance</string>
-    <string name="settings_version">Version</string>
-    <string name="settings_dark_mode_active">Currently active (following system)</string>
-    <string name="settings_dark_mode_inactive">Currently inactive (following system)</string>
-    <string name="settings_your_apps_suite">About Your Files</string>
-    <string name="settings_privacy_policy">Privacy Policy</string>
-    <string name="settings_version_info">Your Files v1.3.0</string>
+    <string name="trash_restored_done">Restored</string>
+    <string name="trash_restore_failed">Could not restore this item</string>
+    <string name="trash_emptied_done_count">Deleted %d item(s) forever</string>
+    <string name="trash_deleted_moved_count">Moved %d item(s) to Trash</string>
+    <string name="trash_undo">Undo</string>
 
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- Flat File Manager Delete (FlatFileManagerDeleteComposable)             -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
+    <!-- ═══════════════ Delete flows (shared) ═══════════════ -->
+    <string name="delete_files_title">Move to Trash</string>
+    <string name="delete_files_confirmation_trash">Move %d files (%s) to the Trash? You can restore them later.</string>
+    <string name="deleting_files_title">Moving to Trash…</string>
+    <string name="deleting_files_progress">Moving %d files to Trash, please wait…</string>
     <string name="flat_delete_button">Delete</string>
     <string name="flat_delete_files_with_size">Delete %1$d files · %2$s</string>
-    <string name="flat_delete_moving_title">Moving to Recycle Bin…</string>
-    <string name="flat_delete_move_title">Move to Recycle Bin</string>
-    <string name="flat_delete_moving_progress">Moving %1$d files to Recycle Bin, please wait…</string>
-    <string name="flat_delete_confirmation">Move %1$d files (%2$s) to the Recycle Bin? You can restore them later from the Trash.</string>
-    <string name="flat_delete_move_to_bin">Move to Bin</string>
 
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- Folder Organiser (FolderOrganiserScreen)                               -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <string name="organise_title">Organise: %s</string>
+    <!-- ═══════════════ Duplicates ═══════════════ -->
+    <string name="duplicates_count_label">%d copies</string>
+    <string name="duplicates_no_duplicates_found">No duplicates found</string>
+    <string name="duplicates_all_unique">Your storage is free of duplicate media</string>
+    <string name="duplicates_delete_files_with_size">Delete %1$d files · %2$s</string>
+    <string name="auto_select_best">Auto-select copies</string>
+    <string name="duplicates_auto_selected">Selected %1$d copies to remove · keeping %2$d originals</string>
+    <string name="duplicates_select_hint">Best-quality copy in each group is kept</string>
+
+    <!-- ═══════════════ Image optimizer ═══════════════ -->
+    <string name="optimise_title">Image optimizer</string>
+    <string name="optimise_select_all">Select all</string>
+    <string name="optimise_deselect_all">Deselect all</string>
+    <string name="optimise_button">Optimize</string>
+    <string name="optimise_dialog_title">Optimize images?</string>
+    <string name="optimise_dialog_compress_description">Photos are recompressed at high quality to free up space. The original quality loss is usually invisible.</string>
+    <string name="optimise_warning">This replaces the original files on your device.</string>
+    <string name="optimise_confirm_button">Optimize</string>
+    <string name="optimising_dialog_title">Optimizing…</string>
+    <string name="optimise_progress_text">%1$d of %2$d optimized</string>
+    <string name="optimise_fab_text">Optimize %1$d files · save about %2$s</string>
+    <string name="optimise_all_done_title">All done</string>
+    <string name="optimise_all_done_subtitle">No images can be optimized right now. Check back after taking new photos.</string>
+    <string name="optimise_no_images_found">No images to optimize</string>
+
+    <!-- ═══════════════ Media categories ═══════════════ -->
+    <string name="media_items_count">%,d items</string>
+    <string name="media_empty_videos">Videos you have on this device will appear here</string>
+    <string name="media_empty_screenshots">No screenshots detected on your device</string>
+    <string name="media_empty_large">No files over 10 MB found — your storage looks lean</string>
+    <string name="media_error">Could not load files</string>
+    <string name="media_empty_category">No %s found on this device</string>
+    <string name="media_empty">%s not found on this device</string>
+
+    <!-- ═══════════════ Folder organizer ═══════════════ -->
+    <string name="organise_title">Organize: %s</string>
     <string name="organise_group_by_type">Group by type</string>
-    <string name="organise_unknown_error">Unknown error</string>
-    <string name="organise_empty_folder">Empty folder</string>
-    <string name="organise_no_files">No files to organise</string>
+    <string name="organise_unknown_error">Cannot read this folder</string>
+    <string name="organise_empty_folder">This folder is empty</string>
+    <string name="organise_no_files">No files here</string>
     <string name="organise_file_count">%d files</string>
     <string name="organise_sort_label">Sort: %s</string>
     <string name="organise_group_header_count">(%d)</string>
 
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <!-- File Browser (FileBrowserScreen)                                     -->
-    <!-- ══════════════════════════════════════════════════════════════════════ -->
-    <string name="browser_new_folder">New Folder</string>
-    <string name="browser_folder_name">Folder name</string>
-    <string name="browser_create">Create</string>
-    <string name="browser_move_to_recycle_bin">Move to Recycle Bin</string>
-    <string name="browser_move_to_bin_confirmation">Move %1$d selected items to the Recycle Bin? You can restore them later from the Trash.</string>
-    <string name="browser_move_to_bin">Move to Bin</string>
-    <string name="browser_rename">Rename</string>
-    <string name="browser_new_name">New name</string>
-    <string name="browser_more_options">More options</string>
-    <string name="browser_share">Share</string>
-    <string name="browser_properties">Properties</string>
-    <string name="browser_details">Details</string>
-    <string name="browser_no_matches_found">No matches found</string>
-    <string name="browser_folder_empty">This folder is empty</string>
-    <string name="browser_try_different_search">Try a different search term</string>
-    <string name="browser_error">Error</string>
-    <string name="browser_retry">Retry</string>
-    <string name="browser_copy">Copy</string>
-    <string name="browser_cut">Cut</string>
-    <string name="browser_delete">Delete</string>
-    <string name="browser_more">More</string>
-    <string name="browser_organise">Organise</string>
-    <string name="browser_paste">Paste</string>
-    <string name="browser_items_count">%d items</string>
-    <string name="browser_search_in">Search in %s</string>
-    <string name="browser_sort_by">Sort by</string>
-    <string name="browser_view_mode">View</string>
-    <string name="sort_name_asc">Name (A→Z)</string>
-    <string name="sort_name_desc">Name (Z→A)</string>
-    <string name="sort_size_asc">Size (smallest first)</string>
-    <string name="sort_size_desc">Size (largest first)</string>
-    <string name="sort_date_asc">Date (oldest first)</string>
-    <string name="sort_date_desc">Date (newest first)</string>
-    <string name="sort_type_asc">Type (A→Z)</string>
-    <string name="sort_type_desc">Type (Z→A)</string>
-    <string name="view_list">List view</string>
-    <string name="view_grid">Grid view</string>
+    <!-- ═══════════════ WhatsApp cleaner ═══════════════ -->
+    <string name="whatsapp_title">WhatsApp media</string>
+    <string name="whatsapp_not_found">WhatsApp media not found</string>
+    <string name="whatsapp_not_found_description">Could not find WhatsApp media on this device. Make sure WhatsApp is installed and has received media.</string>
+    <string name="whatsapp_scanning">Scanning WhatsApp media…</string>
+    <string name="whatsapp_empty_category">No %s found</string>
+    <string name="whatsapp_empty_category_hint">WhatsApp %s will appear here once received</string>
+    <string name="whatsapp_voice_notes">Voice notes</string>
+
+    <!-- ═══════════════ Settings ═══════════════ -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_dark_mode">Dark mode</string>
+    <string name="settings_dark_mode_light">Light</string>
+    <string name="settings_dark_mode_dark">Dark</string>
+    <string name="settings_dark_mode_system">Follow system</string>
+    <string name="settings_app_theme">App theme</string>
+    <string name="settings_about">About</string>
+    <string name="settings_your_apps_suite">About Your Files</string>
+    <string name="settings_about_text">A fast, private, open-source file manager. Your files never leave your device.</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
+    <string name="settings_privacy_text">View the full privacy policy online</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_version_value">Version %s</string>
+    <string name="settings_close">Close</string>
+
+    <!-- ═══════════════ File viewers ═══════════════ -->
+    <string name="viewer_file_not_found">File not found</string>
+    <string name="viewer_move_to_trash">Move to Trash</string>
+    <string name="viewer_move_to_trash_confirmation">Move this file to the Trash? You can restore it later.</string>
+    <string name="viewer_moving_to_trash">Moving to Trash…</string>
+    <string name="viewer_please_wait">Please wait…</string>
+    <string name="viewer_opening_installer">Opening installer…</string>
+    <string name="viewer_opening">Opening…</string>
+    <string name="viewer_open_with">Open with</string>
+    <string name="viewer_cannot_install">Cannot install APK: %s</string>
+    <string name="viewer_no_app_found">No app found to open this file</string>
+    <string name="viewer_info">Details</string>
+    <string name="viewer_delete">Delete</string>
+
+    <!-- Text viewer -->
+    <string name="text_viewer_truncated">— File truncated (%,d bytes total) —</string>
+    <string name="text_viewer_error">Error loading file</string>
+    <string name="text_viewer_load_full">Load full file (%,d bytes)</string>
+
+    <!-- Audio player -->
+    <string name="audio_loading">Loading audio…</string>
+    <string name="cd_play">Play</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_rewind_10">Rewind 10 seconds</string>
+    <string name="cd_forward_10">Forward 10 seconds</string>
+
+    <!-- ZIP browser -->
+    <string name="zip_entries_count">%1$d entries · %2$s</string>
+    <string name="zip_failed">Failed to read ZIP: %s</string>
+    <string name="zip_reading">Reading archive…</string>
+    <string name="zip_empty">Empty archive</string>
+    <string name="cd_zip_folder">Folder</string>
+    <string name="cd_zip_file">File</string>
+
+    <!-- APK info -->
+    <string name="apk_info_title">App details</string>
+    <string name="apk_info_failed">Could not read APK info</string>
+    <string name="apk_unknown_package">Unknown app</string>
+    <string name="apk_version">Version</string>
+    <string name="apk_requires_android">Requires Android</string>
+    <string name="apk_size">Size</string>
+    <string name="apk_install">Install</string>
+    <string name="apk_open_with">Open with…</string>
+
+    <!-- ═══════════════ File scan worker ═══════════════ -->
+    <string name="scan_channel_name">File index</string>
+    <string name="scan_notification_title">Indexing files</string>
+    <string name="scan_notification_text">Building your file index…</string>
+    <string name="scan_starting">Starting file scan…</string>
+    <string name="scan_no_paths">No storage paths found to scan</string>
+    <string name="scan_counting">Counting files…</string>
+    <string name="scan_scanning">Indexing files…</string>
+    <string name="scan_finished">Index updated</string>
+    <plurals name="trash_item_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
 </resources>

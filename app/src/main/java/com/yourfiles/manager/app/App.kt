@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
@@ -108,19 +109,19 @@ fun YourFilesApp(
                     startDestination = startDestination,
                     enterTransition = {
                         fadeIn(tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing)) +
-                                slideInHorizontally(MotionTokens.EMPHASIZED_MS, initialOffsetX = { it / 4 }, animationSpec = tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing))
+                                slideInHorizontally(animationSpec = tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing), initialOffsetX = { it / 4 })
                     },
                     exitTransition = {
                         fadeOut(tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing)) +
-                                slideOutHorizontally(MotionTokens.NORMAL_MS, targetOffsetX = { -it / 6 }, animationSpec = tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing))
+                                slideOutHorizontally(animationSpec = tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing), targetOffsetX = { -it / 6 })
                     },
                     popEnterTransition = {
                         fadeIn(tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing)) +
-                                slideInHorizontally(MotionTokens.EMPHASIZED_MS, initialOffsetX = { -it / 6 }, animationSpec = tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing))
+                                slideInHorizontally(animationSpec = tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing), initialOffsetX = { -it / 6 })
                     },
                     popExitTransition = {
                         fadeOut(tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing)) +
-                                slideOutHorizontally(MotionTokens.NORMAL_MS, targetOffsetX = { it / 4 }, animationSpec = tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing))
+                                slideOutHorizontally(animationSpec = tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing), targetOffsetX = { it / 4 })
                     },
                     builder = buildAppGraph(drawerState, scope, navController)
                 )

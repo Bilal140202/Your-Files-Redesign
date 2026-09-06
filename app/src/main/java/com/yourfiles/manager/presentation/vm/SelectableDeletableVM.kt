@@ -9,7 +9,7 @@ import com.yourfiles.manager.domain.interactors.FileUseCases
 import com.yourfiles.manager.utils.SavedMemoryTracker
 import com.yourfiles.manager.utils.TrashManager
 import com.yourfiles.manager.utils.TrashResult
-import com.yourfiles.manager.utils.toLocalFile
+import com.yourfiles.manager.data.model.toLocalFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

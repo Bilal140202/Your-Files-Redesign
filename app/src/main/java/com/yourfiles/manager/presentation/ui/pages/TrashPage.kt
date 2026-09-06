@@ -1,6 +1,5 @@
 package com.yourfiles.manager.presentation.ui.pages
 
-import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
@@ -30,9 +28,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,121 +48,102 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yourfiles.manager.R
 import com.yourfiles.manager.presentation.ui.components.BackNavigationIconCompose
-import com.yourfiles.manager.presentation.ui.components.common.ConfirmDialog
 import com.yourfiles.manager.presentation.ui.components.common.EmptyStateView
 import com.yourfiles.manager.utils.TrashManager
+import com.yourfiles.manager.utils.formatBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.material3.TextButton
 
 /**
- * Trash page showing files that have been previously deleted (moved to trash).
+ * Trash: items deleted with a 30-day safety net.
  *
- * Users can:
- * - View all trashed files with their original names, paths, and sizes.
- * - Restore individual files back to their original locations.
- * - Permanently empty the entire trash.
+ * All filesystem work happens on IO; restore/empty results are reported
+ * honestly instead of being swallowed (FM-215). Per-item permanent delete is
+ * intentionally not offered — restoring then deleting is the clearer path.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrashPage() {
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    // ── State ──────────────────────────────────────────────────────────────────
     var trashFiles by remember { mutableStateOf(emptyList<File>()) }
+    var totalSize by remember { mutableStateOf(0L) }
     var isLoading by remember { mutableStateOf(true) }
     var isEmptyingTrash by remember { mutableStateOf(false) }
     var showEmptyTrashDialog by remember { mutableStateOf(false) }
     var showRestoreDialog by remember { mutableStateOf<File?>(null) }
     var isRestoring by remember { mutableStateOf(false) }
-    var fileToRestore by remember { mutableStateOf<File?>(null) }
+    var busyFile by remember { mutableStateOf<File?>(null) }
 
-    // Load trash files on first composition and after any mutation
-    fun reloadTrash() {
-        isLoading = true
-        trashFiles = TrashManager.getTrashFiles(context)
-            .sortedByDescending { it.lastModified() }
+    suspend fun reloadTrash() {
+        val (files, size) = withContext(Dispatchers.IO) {
+            val f = TrashManager.getTrashFiles(context)
+            f to f.sumOf { TrashManager.sizeOf(it) }
+        }
+        trashFiles = files
+        totalSize = size
         isLoading = false
     }
 
     LaunchedEffect(Unit) { reloadTrash() }
 
-    // ── Empty trash handler ───────────────────────────────────────────────────
-    val emptyTrash: () -> Unit = {
-        isEmptyingTrash = true
-        showEmptyTrashDialog = false
-    }
-
+    // Empty trash
     LaunchedEffect(isEmptyingTrash) {
         if (isEmptyingTrash) {
-            withContext(Dispatchers.IO) {
+            val deleted = withContext(Dispatchers.IO) {
                 TrashManager.emptyTrash(context)
             }
-            withContext(Dispatchers.Main) {
-                isEmptyingTrash = false
-                reloadTrash()
-            }
+            isEmptyingTrash = false
+            reloadTrash()
+            snackbarHostState.showSnackbar(
+                context.getString(R.string.trash_emptied_done_count, deleted)
+            )
         }
     }
 
-    // ── Restore handler ────────────────────────────────────────────────────────
-    val restoreFile: (File) -> Unit = { file ->
-        showRestoreDialog = file
-    }
-
-    val confirmRestore: () -> Unit = {
-        val file = showRestoreDialog
-        if (file != null) {
-            isRestoring = true
-            showRestoreDialog = null
-            fileToRestore = file
-        }
-    }
-
-    LaunchedEffect(fileToRestore) {
-        val file = fileToRestore ?: return@LaunchedEffect
-        withContext(Dispatchers.IO) {
+    // Restore
+    LaunchedEffect(isRestoring) {
+        val file = busyFile ?: return@LaunchedEffect
+        if (!isRestoring) return@LaunchedEffect
+        val ok = withContext(Dispatchers.IO) {
             TrashManager.restoreFile(file)
         }
-        withContext(Dispatchers.Main) {
-            isRestoring = false
-            fileToRestore = null
-            reloadTrash()
-        }
-    }
-
-    // ── Total trash size ──────────────────────────────────────────────────────
-    val totalSize = remember(trashFiles) {
-        trashFiles.sumOf { it.length() }
+        isRestoring = false
+        busyFile = null
+        reloadTrash()
+        snackbarHostState.showSnackbar(
+            if (ok) context.getString(R.string.trash_restored_done)
+            else context.getString(R.string.trash_restore_failed)
+        )
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.trash_title)
-                    )
-                },
+                title = { Text(stringResource(R.string.trash_title)) },
                 navigationIcon = { BackNavigationIconCompose() },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
             )
-        }
-    ) { innerPadding ->
+        },
+    ) { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(padding),
         ) {
             when {
-                // ── Loading ────────────────────────────────────────────────────
                 isLoading -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.Center),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
                 }
-
-                // ── Empty trash ──────────────────────────────────────────────
                 trashFiles.isEmpty() -> {
                     EmptyStateView(
                         icon = Icons.Outlined.DeleteOutline,
@@ -170,11 +151,9 @@ fun TrashPage() {
                         subtitle = stringResource(R.string.trash_empty_description),
                     )
                 }
-
-                // ── Trash has files ────────────────────────────────────────────
                 else -> {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Summary bar
+                        // Summary row
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -183,199 +162,157 @@ fun TrashPage() {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "${context.resources.getQuantityString(R.plurals.trash_item_count, trashFiles.size, trashFiles.size)} \u00B7 ${
-                                    Formatter.formatFileSize(context, totalSize)
-                                }",
+                                text = stringResource(
+                                    R.string.trash_items_summary,
+                                    trashFiles.size, formatBytes(totalSize),
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
                             )
                             FilledTonalButton(
                                 onClick = { showEmptyTrashDialog = true },
+                                enabled = !isEmptyingTrash && !isRestoring,
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                 ),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteForever,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.trash_empty_trash))
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        // File list
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                horizontal = 16.dp,
-                                vertical = 8.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(
-                                items = trashFiles,
-                                key = { it.absolutePath }
-                            ) { file ->
+                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            items(trashFiles, key = { it.absolutePath }) { file ->
                                 TrashFileItem(
                                     file = file,
-                                    onRestore = { restoreFile(file) },
+                                    isBusy = busyFile == file && (isRestoring || isEmptyingTrash),
+                                    onRestore = { showRestoreDialog = file },
                                 )
                             }
+                            item { Spacer(modifier = Modifier.height(24.dp)) }
                         }
                     }
                 }
             }
+
+            // Restore confirmation
+            showRestoreDialog?.let { file ->
+                AlertDialog(
+                    onDismissRequest = { showRestoreDialog = null },
+                    title = { Text(stringResource(R.string.trash_restore_file)) },
+                    text = { Text(stringResource(R.string.trash_restore_confirmation)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            busyFile = file
+                            showRestoreDialog = null
+                            isRestoring = true
+                        }) { Text(stringResource(R.string.trash_restore)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showRestoreDialog = null }) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                    },
+                )
+            }
+
+            // Empty-trash confirmation (now with size context)
+            if (showEmptyTrashDialog) {
+                AlertDialog(
+                    onDismissRequest = { showEmptyTrashDialog = false },
+                    icon = {
+                        Icon(
+                            Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    title = { Text(stringResource(R.string.trash_empty_trash)) },
+                    text = {
+                        Text(
+                            stringResource(
+                                R.string.trash_empty_trash_confirmation,
+                                trashFiles.size,
+                            )
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showEmptyTrashDialog = false
+                                isEmptyingTrash = true
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) { Text(stringResource(R.string.trash_empty_button)) }
+                    },
+                    dismissButton = {
+                        OutlinedButton(onClick = { showEmptyTrashDialog = false }) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                    },
+                )
+            }
         }
     }
-
-    // ── Empty Trash confirmation dialog ──────────────────────────────────────
-    if (showEmptyTrashDialog) {
-        ConfirmDialog(
-            title = stringResource(R.string.trash_empty_trash),
-            message = stringResource(R.string.trash_empty_trash_confirmation, trashFiles.size),
-            confirmText = stringResource(R.string.trash_empty_button),
-            dismissText = stringResource(R.string.action_cancel),
-            onConfirm = emptyTrash,
-            onDismiss = { showEmptyTrashDialog = false },
-        )
-    }
-
-    // ── Restore confirmation dialog ───────────────────────────────────────────
-    if (showRestoreDialog != null) {
-        AlertDialog(
-            onDismissRequest = { showRestoreDialog = null },
-            title = { Text(stringResource(R.string.trash_restore_file)) },
-            text = {
-                Text(
-                    stringResource(R.string.trash_restore_confirmation, showRestoreDialog?.name ?: "file")
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = confirmRestore) {
-                    Text(stringResource(R.string.trash_restore))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRestoreDialog = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-
-    // ── Restoring progress dialog ─────────────────────────────────────────────
-    if (isRestoring) {
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text(stringResource(R.string.trash_restoring)) },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(R.string.trash_moving_back))
-                    Spacer(modifier = Modifier.height(16.dp))
-                    CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            },
-            confirmButton = { },
-        )
-    }
-
-    // ── Emptying progress dialog ──────────────────────────────────────────────
-    if (isEmptyingTrash) {
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text(stringResource(R.string.trash_emptying)) },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(R.string.trash_permanently_deleting))
-                    Spacer(modifier = Modifier.height(16.dp))
-                    CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            },
-            confirmButton = { },
-        )
-    }
 }
-
-// ────────────────────────────────────────────────────────────────────────────────
-// Private helper composables
-// ────────────────────────────────────────────────────────────────────────────────
 
 @Composable
 private fun TrashFileItem(
     file: File,
+    isBusy: Boolean,
     onRestore: () -> Unit,
 ) {
-    val context = LocalContext.current
-
-    // Extract a display name: strip the timestamp prefix that was added by TrashManager.
-    // TrashManager uses: "<timestamp_ms>_<originalFileName>"
-    val displayName = file.name.substringAfter("_", file.name)
-    val fileSize = Formatter.formatFileSize(context, file.length())
-
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // File icon
             Icon(
                 imageVector = Icons.Outlined.DeleteOutline,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(36.dp)
-                    .padding(6.dp),
+                modifier = Modifier.size(24.dp),
             )
-
             Spacer(modifier = Modifier.width(12.dp))
-
-            // File info
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    // Trash names are "<timestamp>_<original>"; show the original
+                    text = file.name.substringAfter('_', file.name),
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "$fileSize",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = formatBytes(TrashManager.sizeOf(file)),
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Restore button
-            OutlinedButton(onClick = onRestore) {
-                Icon(
-                    imageVector = Icons.Outlined.Restore,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.trash_restore))
+            if (isBusy) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            } else {
+                OutlinedButton(onClick = onRestore) {
+                    Icon(
+                        Icons.Outlined.Restore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.trash_restore))
+                }
             }
         }
     }

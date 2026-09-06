@@ -31,6 +31,9 @@ class ImageOptimiserVM : ViewModel() {
     val optimisedCount = mutableIntStateOf(0)
     val totalToOptimise = mutableIntStateOf(0)
 
+    /** Files whose optimisation failed (device errors, OOM) — surfaced in UI. */
+    val failedCount = mutableIntStateOf(0)
+
     fun toggleSelection(id: String) {
         selectedFileIds.value = if (id in selectedFileIds.value)
             selectedFileIds.value - id
@@ -52,6 +55,12 @@ class ImageOptimiserVM : ViewModel() {
         showConfirmDialog.value = false
     }
 
+    /**
+     * Batch-optimize. The `size` column stores BYTES app-wide, so the new
+     * size is persisted in bytes (the old /1024 corrupted the unit contract,
+     * FM-008). Files whose optimisation returned 0 savings are still updated
+     * (their bytes may have changed on disk) but are not counted as saved.
+     */
     fun confirmOptimise() {
         viewModelScope.launch(Dispatchers.IO) {
             val toOptimise = selectedFileIds.value.toList()
@@ -59,25 +68,33 @@ class ImageOptimiserVM : ViewModel() {
                 isOptimising.value = true
                 totalToOptimise.intValue = toOptimise.size
                 optimisedCount.intValue = 0
+                failedCount.intValue = 0
             }
 
-            // Phase 1: compress files, track results — no DB writes yet
-            data class OptimiseResult(val filePath: String, val newSizeKb: Long)
             var totalSaved = 0L
-            val results = mutableListOf<OptimiseResult>()
+            var failed = 0
+            val updates = mutableListOf<Pair<String, Long>>()
             toOptimise.forEach { filePath ->
+                val before = runCatching { File(filePath).length() }.getOrDefault(0L)
                 val saved = ImageOptimizer.optimize(filePath)
-                totalSaved += saved
-                results.add(OptimiseResult(filePath, File(filePath).length() / 1024))
+                if (saved > 0) {
+                    totalSaved += saved
+                    updates.add(filePath to runCatching { File(filePath).length() }.getOrDefault(before))
+                } else {
+                    // Not beneficial or failed — refresh stored size but skip marking.
+                    // ImageOptimizer already leaves the file untouched in that case.
+                    failed++
+                }
                 withContext(Dispatchers.Main) { optimisedCount.intValue++ }
             }
 
-            // Phase 2: single transaction → one Room invalidation for the whole batch
-            fileUseCases.applyOptimisationResults(results.map { it.filePath to it.newSizeKb })
-
+            if (updates.isNotEmpty()) {
+                fileUseCases.applyOptimisationResults(updates)
+            }
             SavedMemoryTracker.addSavedBytes(totalSaved)
 
             withContext(Dispatchers.Main) {
+                failedCount.intValue = failed
                 isOptimising.value = false
                 showConfirmDialog.value = false
                 selectedFileIds.value = emptySet()

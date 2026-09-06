@@ -16,6 +16,7 @@ import com.yourfiles.manager.domain.interactors.FileUseCases
 import com.yourfiles.manager.utils.StorageHelper
 import android.util.Log
 import kotlinx.coroutines.flow.first
+import java.io.File
 
 
 class ReadFileWorker(private val context: Context, workerParameters: WorkerParameters) :

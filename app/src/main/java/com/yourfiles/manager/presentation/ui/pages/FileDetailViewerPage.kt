@@ -6,11 +6,9 @@ import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,15 +20,18 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,25 +43,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfiles.manager.R
 import com.yourfiles.manager.app.LocalNavController
 import com.yourfiles.manager.data.model.LocalFile
 import com.yourfiles.manager.presentation.ui.components.BackNavigationIconCompose
 import com.yourfiles.manager.presentation.ui.components.VideoPlayer
 import com.yourfiles.manager.presentation.ui.components.common.ImageViewer
 import com.yourfiles.manager.presentation.ui.components.common.PopupCompose
-import com.yourfiles.manager.presentation.ui.components.common.thumbnail.OtherFileThumbnailCompose
 import com.yourfiles.manager.presentation.vm.FileDetailViewerVM
 import com.yourfiles.manager.utils.getMimeType
-import com.yourfiles.manager.utils.isFileArchive
 import com.yourfiles.manager.utils.isFileAudio
 import com.yourfiles.manager.utils.isFileCode
 import com.yourfiles.manager.utils.isFileImage
+import com.yourfiles.manager.utils.isFilePdf
 import com.yourfiles.manager.utils.isFileText
 import com.yourfiles.manager.utils.isFileVideo
 import java.io.File
+import androidx.compose.material3.TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,12 +74,16 @@ fun FileDetailViewerCompose(
     vm: FileDetailViewerVM = viewModel()
 ) {
     // --- Direct file mode: when opening from file browser (category="file") ---
-    // Skip the database query entirely — build the file list from the filesystem path.
     val isDirectFile = (category == "file")
 
-    // If direct file, build a single-item list from the file path
-    val directFiles = remember(filePath) {
-        if (isDirectFile) {
+    // Build the direct-mode list off the main thread (FM-106: the old version
+    // ran File.exists/length/getMimeType during composition).
+    var directFiles by remember(filePath, isDirectFile) {
+        mutableStateOf<List<LocalFile>?>(if (isDirectFile) null else listOf())
+    }
+    LaunchedEffect(filePath, isDirectFile) {
+        if (!isDirectFile) return@LaunchedEffect
+        val built = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val file = File(filePath)
             if (file.exists()) {
                 listOf(
@@ -89,12 +96,9 @@ fun FileDetailViewerCompose(
                         md5CheckSum = null,
                     )
                 )
-            } else {
-                emptyList()
-            }
-        } else {
-            null // null signals "use database loading"
+            } else emptyList()
         }
+        directFiles = built
     }
 
     // Database loading only for non-direct categories
@@ -108,16 +112,18 @@ fun FileDetailViewerCompose(
         }
     }
 
-    // Resolve current file list: direct files take priority over DB results
     val dbFiles by vm.categoryFiles.collectAsState()
-    val currentFiles: List<LocalFile> = if (directFiles != null) directFiles else (dbFiles ?: emptyList())
+    val currentFiles: List<LocalFile> = when {
+        isDirectFile -> directFiles ?: emptyList()
+        else -> dbFiles ?: emptyList()
+    }
 
     val pagerState = rememberPagerState(
         initialPage = 0,
         pageCount = { currentFiles.size }
     )
 
-    // Scroll to the correct file in DB-backed pagers
+    // Scroll to the tapped file in DB-backed pagers
     LaunchedEffect(currentFiles, filePath) {
         if (!isDirectFile && currentFiles.isNotEmpty()) {
             val index = currentFiles.indexOfFirst { it.id == filePath }
@@ -128,74 +134,104 @@ fun FileDetailViewerCompose(
     }
 
     val infoPopUpVisibility = remember { mutableStateOf(false) }
+    var infoText by remember { mutableStateOf<String?>(null) }
     val navigator = LocalNavController.current
-    val showDeleteDialog = remember { vm.showDeleteDialog }
-    val isDeleting = remember { vm.isDeleting }
+    val showDeleteDialog by vm.showDeleteDialog
+    val isDeleting by vm.isDeleting
+    val deleteFailed by vm.deleteFailed
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val currentFile = currentFiles.getOrNull(pagerState.currentPage)
 
-    if (showDeleteDialog.value || isDeleting.value) {
-        PopupCompose(show = true, onPopupDismissed = { if (!isDeleting.value) vm.cancelDelete() }) {
+    // File-not-found after delete in direct mode → leave gracefully
+    LaunchedEffect(deleteFailed) {
+        if (deleteFailed) {
+            vm.deleteFailed.value = false
+            snackbarHostState.showSnackbar(context.getString(R.string.browser_delete_failed))
+        }
+    }
+
+    // Details loaded off the main thread
+    LaunchedEffect(infoPopUpVisibility.value, currentFile?.id) {
+        if (infoPopUpVisibility.value && currentFile != null) {
+            vm.getFileInfo(currentFile) { infoText = it }
+        }
+    }
+
+    // Delete dialog + progress
+    if (showDeleteDialog || isDeleting) {
+        PopupCompose(show = true, onPopupDismissed = { if (!isDeleting) vm.cancelDelete() }) {
             AlertDialog(
-                onDismissRequest = { if (!isDeleting.value) vm.cancelDelete() },
-                title = { Text(if (isDeleting.value) "Moving to Recycle Bin..." else "Move to Recycle Bin") },
+                onDismissRequest = { if (!isDeleting) vm.cancelDelete() },
+                title = {
+                    Text(
+                        if (isDeleting) stringResource(R.string.viewer_moving_to_trash)
+                        else stringResource(R.string.viewer_move_to_trash)
+                    )
+                },
                 text = {
-                    if (isDeleting.value) {
+                    if (isDeleting) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                            Text("Please wait...")
+                            Text(stringResource(R.string.viewer_please_wait))
                         }
                     } else {
-                        Text("Move \"${currentFile?.fileName}\" to the Recycle Bin? You can restore it later from the Trash.")
+                        Text(stringResource(R.string.viewer_move_to_trash_confirmation))
                     }
                 },
                 confirmButton = {
-                    if (!isDeleting.value) {
+                    if (!isDeleting) {
                         TextButton(onClick = {
                             currentFile?.let { file ->
                                 vm.confirmDelete(file.id) {
                                     if (currentFiles.size <= 1) navigator.navigateUp()
                                 }
                             }
-                        }) { Text("Move to Bin", color = MaterialTheme.colorScheme.error) }
+                        }) {
+                            Text(
+                                stringResource(R.string.viewer_move_to_trash),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 },
                 dismissButton = {
-                    if (!isDeleting.value) {
-                        TextButton(onClick = { vm.cancelDelete() }) { Text("Cancel") }
+                    if (!isDeleting) {
+                        TextButton(onClick = { vm.cancelDelete() }) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
                     }
-                }
+                },
             )
         }
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(currentFile?.fileName ?: "", fontSize = 14.sp) },
                 navigationIcon = { BackNavigationIconCompose() },
                 actions = {
                     if (currentFile != null) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = "info",
-                            modifier = Modifier
-                                .padding(8.dp)
-                                .clickable { infoPopUpVisibility.value = true }
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "delete",
-                            modifier = Modifier
-                                .padding(8.dp)
-                                .clickable { vm.requestDelete() }
-                        )
+                        IconButton(onClick = { infoText = null; infoPopUpVisibility.value = true }) {
+                            Icon(
+                                Icons.Filled.Info,
+                                contentDescription = stringResource(R.string.viewer_info),
+                            )
+                        }
+                        IconButton(onClick = { vm.requestDelete() }) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = stringResource(R.string.viewer_delete),
+                            )
+                        }
                     }
                 },
             )
@@ -205,73 +241,68 @@ fun FileDetailViewerCompose(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(MaterialTheme.colorScheme.surface),
+                .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.Center,
         ) {
-            // No loading spinner — content appears instantly for direct files
-            if (currentFiles.isEmpty()) {
+            if (currentFiles.isEmpty() && !(isDirectFile && directFiles == null)) {
                 Text(
-                    text = "File not found",
+                    text = stringResource(R.string.viewer_file_not_found),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 return@Scaffold
             }
 
+            if (isDirectFile && directFiles == null) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                return@Scaffold
+            }
+
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                pageSpacing = 16.dp
+                pageSpacing = 16.dp,
             ) { pageIndex ->
                 val file = currentFiles.getOrNull(pageIndex) ?: return@HorizontalPager
 
                 Box(
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // ── Universal file type dispatcher ──
-                    // ES principle: images/video/text/audio in-app, APK→installer, rest→system
                     val mime = file.fileType
-                    val filePath = file.id
+                    val currentPath = file.id
                     when {
-                        // IMAGES — in-app viewer (works)
-                        isFileImage(mime) -> ImageViewer(file.id)
+                        isFileImage(mime) -> ImageViewer(currentPath)
 
-                        // VIDEO — in-app player (works)
-                        isFileVideo(mime) -> VideoPlayer(file.id)
+                        isFileVideo(mime) -> VideoPlayer(currentPath)
 
-                        // TEXT & CODE — in-app monospace viewer
-                        isFileText(mime) || isFileCode(filePath) ->
-                            TextViewerScreen(filePath = filePath)
+                        isFileText(mime) || isFileCode(currentPath) ->
+                            TextViewerScreen(filePath = currentPath)
 
-                        // AUDIO — in-app player with ExoPlayer
-                        isFileAudio(mime) -> AudioPlayerScreen(filePath = filePath)
+                        isFileAudio(mime) -> AudioPlayerScreen(filePath = currentPath)
 
-                        // ZIP archives — in-app browser showing contents
-                        isFileArchive(mime) && isZipFile(filePath) ->
-                            ZipBrowserScreen(filePath = filePath)
+                        // PDF — in-app renderer (restored documented capability, FM-203)
+                        isFilePdf(mime) -> PdfViewerScreen(filePath = currentPath)
 
-                        // APK — direct system installer (check MIME + extension fallback)
-                        mime == "application/vnd.android.package-archive" || isApkFile(filePath) -> {
-                            LaunchedEffect(filePath) {
-                                launchApkInstaller(context, filePath)
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text("Opening installer...", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                        // Only ZIP opens in-app; other archives fall through to the system
+                        isZipFile(currentPath) ->
+                            ZipBrowserScreen(filePath = currentPath)
 
-                        // EVERYTHING ELSE — system chooser (Always / This Time Only)
+                        // APK — in-app details with install action (restored, FM-203)
+                        mime == "application/vnd.android.package-archive" || isApkFile(currentPath) ->
+                            ApkInfoScreen(filePath = currentPath)
+
                         else -> {
-                            LaunchedEffect(filePath) {
-                                openWithSystemChooser(context, filePath, mime)
+                            LaunchedEffect(currentPath) {
+                                openWithSystemChooser(context, currentPath, mime)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text("Opening...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    stringResource(R.string.viewer_opening),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -280,12 +311,18 @@ fun FileDetailViewerCompose(
 
             if (infoPopUpVisibility.value && currentFile != null) {
                 PopupCompose(show = true, onPopupDismissed = { infoPopUpVisibility.value = false }) {
-                    Card(modifier = Modifier.width(300.dp)) {
-                        Text(
-                            text = vm.getFileInfo(currentFile),
-                            modifier = Modifier.padding(16.dp),
-                            fontSize = 16.sp
-                        )
+                    Card(modifier = Modifier.width(320.dp)) {
+                        if (infoText == null) {
+                            Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(modifier = Modifier.height(24.dp), strokeWidth = 2.dp)
+                            }
+                        } else {
+                            Text(
+                                text = infoText.orEmpty(),
+                                modifier = Modifier.padding(16.dp),
+                                fontSize = 15.sp,
+                            )
+                        }
                     }
                 }
             }
@@ -294,45 +331,8 @@ fun FileDetailViewerCompose(
 }
 
 /**
- * Open APK with Android system package installer directly.
- * Checks REQUEST_INSTALL_PACKAGES on Android 8+.
- */
-private fun launchApkInstaller(context: android.content.Context, filePath: String) {
-    try {
-        val file = File(filePath)
-        if (!file.exists()) return
-
-        // Android 8+: check install permission
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!context.packageManager.canRequestPackageInstalls()) {
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                )
-                return
-            }
-        }
-
-        val uri = androidx.core.content.FileProvider.getUriForFile(
-            context, "${context.packageName}.provider", file
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        Toast.makeText(context, "Cannot install APK: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-    }
-}
-
-/**
  * Open any file with the system's Intent chooser.
- * Shows Always / This Time Only dialog, exactly like ES File Explorer.
- * Uses FileProvider for N+ to share file URI safely.
+ * Uses FileProvider for N+ to share file URIs safely.
  */
 private fun openWithSystemChooser(context: android.content.Context, filePath: String, mimeType: String?) {
     val file = File(filePath)
@@ -345,23 +345,23 @@ private fun openWithSystemChooser(context: android.content.Context, filePath: St
             setDataAndType(uri, mimeType ?: "*/*")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Open with"))
-    } catch (e: android.content.ActivityNotFoundException) {
-        Toast.makeText(context, "No app found to open ${file.extension}", Toast.LENGTH_SHORT).show()
+        context.startActivity(
+            Intent.createChooser(intent, context.getString(R.string.viewer_open_with))
+        )
+    } catch (_: android.content.ActivityNotFoundException) {
+        Toast.makeText(
+            context,
+            context.getString(R.string.viewer_no_app_found),
+            Toast.LENGTH_SHORT,
+        ).show()
     } catch (_: Exception) {
     }
 }
 
-/** Check if file is a ZIP-based archive (zip only — rar/7z go to system). */
-private fun isZipFile(filePath: String): Boolean {
-    val dotIndex = filePath.lastIndexOf('.')
-    if (dotIndex < 0) return false
-    return filePath.substring(dotIndex + 1).lowercase() == "zip"
-}
+/** Check if file is a ZIP archive (rar/7z/tar go to the system). */
+private fun isZipFile(filePath: String): Boolean =
+    filePath.substringAfterLast('.', "").lowercase() == "zip"
 
 /** Check if file is an APK by extension (fallback when MIME type is null). */
-private fun isApkFile(filePath: String): Boolean {
-    val dotIndex = filePath.lastIndexOf('.')
-    if (dotIndex < 0) return false
-    return filePath.substring(dotIndex + 1).lowercase() == "apk"
-}
+private fun isApkFile(filePath: String): Boolean =
+    filePath.substringAfterLast('.', "").lowercase() == "apk"

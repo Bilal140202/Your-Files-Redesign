@@ -1,14 +1,15 @@
 package com.yourfiles.manager.presentation.vm
 
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
+import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yourfiles.manager.R
 import com.yourfiles.manager.data.model.LocalFile
 import com.yourfiles.manager.utils.TrashManager
+import com.yourfiles.manager.utils.getMimeType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,58 +23,56 @@ import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.GraphicEq
 
-// ────────────────────────────────────────────────────────────────────────────────
-// Constants
-// ────────────────────────────────────────────────────────────────────────────────
-
-private const val WHATSAPP_MEDIA_BASE = "/storage/emulated/0/WhatsApp/WhatsApp Media"
+/**
+ * Roots scanned for WhatsApp media. Modern WhatsApp stores media under
+ * Android/media; the legacy top-level folder is checked as a fallback
+ * (FM-112 — previously only the pre-2021 path was scanned).
+ */
+private val WHATSAPP_MEDIA_ROOTS = listOf(
+    "/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media",
+    "/storage/emulated/0/WhatsApp/WhatsApp Media",
+)
 
 enum class WhatsAppCategory(
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector,
     val relativePath: String,
     val extensions: Set<String>,
 ) {
     IMAGES(
-        label = "Images",
+        labelRes = R.string.category_images,
         icon = Icons.Filled.Image,
         relativePath = "WhatsApp Images",
         extensions = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp"),
     ),
     VIDEOS(
-        label = "Videos",
+        labelRes = R.string.category_videos,
         icon = Icons.Filled.VideoFile,
         relativePath = "WhatsApp Video",
         extensions = setOf("mp4", "3gp", "avi", "mkv", "webm"),
     ),
     DOCUMENTS(
-        label = "Documents",
+        labelRes = R.string.category_documents,
         icon = Icons.Outlined.Description,
         relativePath = "WhatsApp Documents",
         extensions = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "zip", "rar"),
     ),
     VOICE_NOTES(
-        label = "Voice Notes",
+        labelRes = R.string.whatsapp_voice_notes,
         icon = Icons.Outlined.GraphicEq,
         relativePath = "WhatsApp Audio",
         extensions = setOf("opus", "mp3", "aac", "m4a", "ogg", "wav"),
     ),
 }
 
-// ────────────────────────────────────────────────────────────────────────────────
-// ViewModel
-// ────────────────────────────────────────────────────────────────────────────────
-
 /**
- * ViewModel for the WhatsApp Cleaner page.
- *
- * Scans the WhatsApp media directory on the device and categorises files by type
- * (Images, Videos, Documents, Voice Notes). Extends [SelectableDeletableVM] to
- * reuse the app-wide select-and-delete workflow.
+ * WhatsApp media cleaner VM. Scans both the modern and legacy WhatsApp media
+ * roots and categorises files by type. WhatsApp files are not in the app's
+ * Room index, so delete skips the DB and rescans afterwards; undo is wired
+ * through the shared trash entries (FM-109).
  */
 class WhatsAppCleanerVM : SelectableDeletableVM() {
 
-    // ── Category filter state ──────────────────────────────────────────────────
     var activeCategory by mutableStateOf(WhatsAppCategory.IMAGES)
         private set
 
@@ -81,7 +80,6 @@ class WhatsAppCleanerVM : SelectableDeletableVM() {
         activeCategory = category
     }
 
-    // ── Scanned files state ───────────────────────────────────────────────────
     private val _allFiles = MutableStateFlow<Map<WhatsAppCategory, List<LocalFile>>>(emptyMap())
     val allFiles: StateFlow<Map<WhatsAppCategory, List<LocalFile>>> = _allFiles.asStateFlow()
 
@@ -92,37 +90,35 @@ class WhatsAppCleanerVM : SelectableDeletableVM() {
     /** Whether the initial scan is still running. */
     val isScanning = mutableStateOf(true)
 
-    /** WhatsApp folder exists on this device. */
+    /** WhatsApp media exists on this device. */
     val whatsappExists = mutableStateOf(true)
 
     init {
         scanMedia()
     }
 
-    /**
-     * Override the parent's confirmDeleteFiles to also refresh the file list
-     * after deletion, since WhatsApp files are not tracked in the database.
-     */
     override fun confirmDeleteFiles() {
         val filesToDelete = pendingDeleteFiles
         showDeleteDialog.value = false
 
         viewModelScope.launch(Dispatchers.IO) {
-            val totalBytes = filesToDelete.sumOf { File(it).length() }
             withContext(Dispatchers.Main) { isDeleting.value = true }
 
-            // Move to trash instead of permanent delete
-            TrashManager.moveToTrash(filesToDelete)
-
-            // Refresh scanned files (parent's DB delete is a no-op for WhatsApp files)
+            val result = TrashManager.moveToTrash(filesToDelete)
+            // WhatsApp files are not indexed in Room — rescan instead.
             scanMediaInternal()
 
             withContext(Dispatchers.Main) {
-                selectedFiles.value -= filesToDelete
+                lastDeleteResult.value = result
+                selectedFiles.value -= result.moved.keys
                 pendingDeleteFiles = emptySet()
                 showDeleteDialog.value = false
                 selectedModeOn.value = false
                 isDeleting.value = false
+                if (result.moved.isNotEmpty()) {
+                    lastTrashedEntries.value = result.moved
+                    showUndoSnackbar.value = true
+                }
             }
         }
     }
@@ -136,14 +132,18 @@ class WhatsAppCleanerVM : SelectableDeletableVM() {
     private suspend fun scanMediaInternal() {
         withContext(Dispatchers.Main) { isScanning.value = true }
 
-        val baseDir = File(WHATSAPP_MEDIA_BASE)
-        if (!baseDir.exists() || !baseDir.isDirectory) {
+        val baseDir = WHATSAPP_MEDIA_ROOTS
+            .map(::File)
+            .firstOrNull { it.exists() && it.isDirectory }
+
+        if (baseDir == null) {
             withContext(Dispatchers.Main) {
                 whatsappExists.value = false
                 isScanning.value = false
             }
             return
         }
+        withContext(Dispatchers.Main) { whatsappExists.value = true }
 
         val result = mutableMapOf<WhatsAppCategory, List<LocalFile>>()
 
@@ -156,7 +156,6 @@ class WhatsAppCleanerVM : SelectableDeletableVM() {
                 scanDirectoryRecursive(categoryDir, category.extensions, files)
             }
 
-            // Sort newest first
             result[category] = files.sortedByDescending { it.modifiedTime ?: 0L }
         }
 
@@ -178,7 +177,7 @@ class WhatsAppCleanerVM : SelectableDeletableVM() {
                 if (ext in allowedExtensions) {
                     accumulator.add(
                         LocalFile(
-                            fileType = getMimeTypeSimple(child),
+                            fileType = getMimeType(child.absolutePath),
                             modifiedTime = child.lastModified(),
                             fileName = child.name,
                             size = child.length(),
@@ -188,40 +187,6 @@ class WhatsAppCleanerVM : SelectableDeletableVM() {
                     )
                 }
             }
-        }
-    }
-
-    /** Simple MIME type detection from extension. */
-    private fun getMimeTypeSimple(file: File): String? {
-        return when (file.extension.lowercase()) {
-            "jpg", "jpeg" -> "image/jpeg"
-            "png" -> "image/png"
-            "gif" -> "image/gif"
-            "webp" -> "image/webp"
-            "bmp" -> "image/bmp"
-            "mp4" -> "video/mp4"
-            "3gp" -> "video/3gpp"
-            "avi" -> "video/avi"
-            "mkv" -> "video/x-matroska"
-            "webm" -> "video/webm"
-            "pdf" -> "application/pdf"
-            "doc" -> "application/msword"
-            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            "xls" -> "application/vnd.ms-excel"
-            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            "ppt" -> "application/vnd.ms-powerpoint"
-            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-            "txt" -> "text/plain"
-            "csv" -> "text/csv"
-            "zip" -> "application/zip"
-            "rar" -> "application/x-rar-compressed"
-            "opus" -> "audio/opus"
-            "mp3" -> "audio/mpeg"
-            "aac" -> "audio/aac"
-            "m4a" -> "audio/mp4"
-            "ogg" -> "audio/ogg"
-            "wav" -> "audio/wav"
-            else -> "application/octet-stream"
         }
     }
 }

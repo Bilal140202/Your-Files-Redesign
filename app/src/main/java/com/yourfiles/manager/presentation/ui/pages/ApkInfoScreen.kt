@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Android
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -36,6 +39,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.yourfiles.manager.R
 import androidx.compose.ui.unit.sp
 import java.io.File
 
@@ -90,14 +95,14 @@ fun ApkInfoScreen(
                     @Suppress("DEPRECATION")
                     packageInfo.versionCode.toString()
                 }
-                minSdk = "API ${packageInfo.applicationInfo?.minSdkVersion ?: "?"}"
-                targetSdk = "API ${packageInfo.applicationInfo?.targetSdkVersion ?: "?"}"
+                minSdk = (packageInfo.applicationInfo?.minSdkVersion ?: -1).toString()
+                targetSdk = (packageInfo.applicationInfo?.targetSdkVersion ?: -1).toString()
                 icon = try {
                     val drawable = packageInfo.applicationInfo?.loadIcon(context.packageManager)
                     (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
                 } catch (_: Exception) { null }
             } else {
-                error = "Could not read APK info"
+                error = context.getString(R.string.apk_info_failed)
             }
         } catch (e: Exception) {
             error = e.message
@@ -115,13 +120,15 @@ fun ApkInfoScreen(
         if (icon != null) {
             Image(
                 bitmap = icon!!.asImageBitmap(),
-                contentDescription = "App icon",
+                contentDescription = stringResource(R.string.cd_info),
                 modifier = Modifier.size(64.dp),
             )
         } else {
-            Text(
-                text = "📦",
-                fontSize = 64.sp,
+            Icon(
+                Icons.Outlined.Android,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
@@ -129,7 +136,7 @@ fun ApkInfoScreen(
 
         // Package name
         Text(
-            text = packageName ?: "Unknown package",
+            text = packageName ?: stringResource(R.string.apk_unknown_package),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
@@ -144,10 +151,9 @@ fun ApkInfoScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         // Info rows
-        InfoRow("Version", "${versionName ?: "?"} (${versionCode ?: "?"})")
-        InfoRow("Min SDK", minSdk ?: "?")
-        InfoRow("Target SDK", targetSdk ?: "?")
-        InfoRow("Size", Formatter.formatShortFileSize(context, file.length()))
+        InfoRow(stringResource(R.string.apk_version), "${versionName ?: "?"} (${versionCode ?: "?"})")
+        if ((minSdk?.toIntOrNull() ?: -1) > 0) InfoRow(stringResource(R.string.apk_requires_android), minSdk ?: "?")
+        InfoRow(stringResource(R.string.apk_size), Formatter.formatShortFileSize(context, file.length()))
 
         if (error != null) {
             Text(
@@ -180,7 +186,7 @@ fun ApkInfoScreen(
             },
             modifier = Modifier.fillMaxWidth(0.7f),
         ) {
-            Text("Install")
+            Text(stringResource(R.string.apk_install))
         }
 
         // Open with button
@@ -198,12 +204,12 @@ fun ApkInfoScreen(
                         setDataAndType(apkUri, "application/vnd.android.package-archive")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    context.startActivity(Intent.createChooser(intent, "Open with"))
+                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.apk_open_with)))
                 } catch (_: Exception) { }
             },
             modifier = Modifier.fillMaxWidth(0.7f),
         ) {
-            Text("Open with...")
+            Text(stringResource(R.string.apk_open_with))
         }
     }
 }

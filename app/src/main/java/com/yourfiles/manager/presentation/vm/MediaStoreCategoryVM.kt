@@ -12,17 +12,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.yourfiles.manager.R
+import androidx.annotation.StringRes
 
 /**
  * Category types for MediaStore aggregated views.
  * Each type maps to a specific MediaStore URI and query.
  */
-enum class CategoryType(val key: String, val label: String) {
-    IMAGES("images", "Images"),
-    VIDEOS("videos", "Videos"),
-    AUDIO("audio", "Music"),
-    DOCUMENTS("documents", "Documents"),
-    APK("apk", "APKs"),
+enum class CategoryType(val key: String, @StringRes val labelRes: Int) {
+    IMAGES("images", R.string.category_images),
+    VIDEOS("videos", R.string.category_videos),
+    AUDIO("audio", R.string.category_audio),
+    DOCUMENTS("documents", R.string.category_documents),
+    APK("apk", R.string.category_apks),
     ;
 
     companion object {

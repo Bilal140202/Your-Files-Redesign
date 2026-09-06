@@ -1,6 +1,5 @@
 package com.yourfiles.manager.presentation.ui.pages
 
-import android.text.format.Formatter
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -89,14 +88,22 @@ fun FlatFileManager(
     }
 
     val context = LocalContext.current
-    val trashMsg = context.getString(R.string.trash_deleted_moved)
     val undoLabel = context.getString(R.string.trash_undo)
+
+    // Surface delete failures honestly
+    LaunchedEffect(vm.deleteFailures.value) {
+        val failed = vm.deleteFailures.value ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            context.getString(R.string.browser_op_partial_failure, 0, failed)
+        )
+        vm.deleteFailures.value = null
+    }
 
     // Handle undo snackbar
     LaunchedEffect(vm.showUndoSnackbar.value) {
         if (vm.showUndoSnackbar.value) {
             val result = snackbarHostState.showSnackbar(
-                message = trashMsg,
+                message = context.getString(R.string.trash_deleted_moved_count, vm.lastTrashedEntries.value.size),
                 actionLabel = undoLabel,
                 duration = SnackbarDuration.Short,
             )
@@ -114,7 +121,7 @@ fun FlatFileManager(
                 title = { Text(text = stringResource(R.string.category_duplicate_media)) },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Filled.Menu, contentDescription = "Menu")
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.cd_menu))
                     }
                 },
                 actions = {
@@ -152,8 +159,12 @@ fun FlatFileManager(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = vm.autoSelectResult.value
-                                ?: stringResource(R.string.auto_select_best),
+                            text = vm.autoSelectStats.value?.let { stats ->
+                                stringResource(
+                                    R.string.duplicates_auto_selected,
+                                    stats.selectedCopies, stats.keptOriginals,
+                                )
+                            } ?: stringResource(R.string.auto_select_best),
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -179,8 +190,11 @@ fun DeleteButtonBottomBar(vm: FlatDuplicatesFileManagerVM = viewModel()) {
     val showDeleteDialog = remember { vm.showDeleteDialog }
     val isDeleting = remember { vm.isDeleting }
     val allFiles = vm.duplicateFiles.collectAsState().value?.values?.flatten() ?: emptyList()
-    val selectedSize = allFiles.filter { it.id in selectedFileIds.value }.sumOf { it.size } * 1024
-    val formattedSize = Formatter.formatFileSize(context, selectedSize)
+    // Live byte sizes — the index stores bytes, never multiply (FM-007)
+    val selectedSize = allFiles
+        .filter { it.id in selectedFileIds.value }
+        .sumOf { runCatching { java.io.File(it.id).length() }.getOrDefault(it.size) }
+    val formattedSize = com.yourfiles.manager.utils.formatBytes(selectedSize)
 
     Button(
         onClick = { vm.deleteFiles(selectedFileIds.value) },

@@ -13,7 +13,7 @@ import com.yourfiles.manager.utils.FileOperations
 import com.yourfiles.manager.utils.TrashManager
 import com.yourfiles.manager.utils.formatBytes
 import com.yourfiles.manager.utils.partialMd5
-import com.yourfiles.manager.utils.toLocalFile
+import com.yourfiles.manager.data.model.toLocalFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +24,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.yourfiles.manager.utils.TrashResult
 
 /** Clipboard state for Copy/Cut operations. */
 enum class ClipboardMode { COPY, CUT }
@@ -37,7 +38,7 @@ enum class PasteConflict { ASK, SKIP, REPLACE, RENAME }
  */
 sealed class ExplorerEvent {
     data class PasteDone(val result: FileOperations.BatchResult) : ExplorerEvent()
-    data class DeleteDone(val result: TrashManager.TrashResult, val undoEntries: Map<String, String>) : ExplorerEvent()
+    data class DeleteDone(val result: TrashResult, val undoEntries: Map<String, String>) : ExplorerEvent()
     data class RenameDone(val success: Boolean, val error: String? = null) : ExplorerEvent()
     data class CreateFolderDone(val success: Boolean, val error: String? = null) : ExplorerEvent()
     data class PasteConflict(val colliding: List<String>) : ExplorerEvent()

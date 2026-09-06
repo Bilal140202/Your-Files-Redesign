@@ -41,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yourfiles.manager.app.LocalNavController
+import com.yourfiles.manager.R
 import com.yourfiles.manager.app.Routes
 import com.yourfiles.manager.app.uim3.theme.getCategoryColor
 import com.yourfiles.manager.app.uim3.theme.getCategoryIcon
@@ -68,6 +70,7 @@ import com.yourfiles.manager.presentation.vm.ViewMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.res.stringResource
 
 /**
  * Full-screen file list for a given [CategoryType] from MediaStore.
@@ -88,8 +91,8 @@ fun MediaStoreCategoryScreen(
     val navController = LocalNavController.current
     val context = LocalContext.current
 
-    var viewMode by remember { mutableStateOf(ViewMode.LIST) }
-    var sortType by remember { mutableStateOf(SortType.DATE_DESC) }
+    var viewMode by rememberSaveable { mutableStateOf(ViewMode.LIST) }
+    var sortType by rememberSaveable { mutableStateOf(SortType.DATE_DESC) }
     var showSortMenu by remember { mutableStateOf(false) }
 
     // Apply sorting to items
@@ -106,10 +109,10 @@ fun MediaStoreCategoryScreen(
         }
     }
 
-    val subtitle = if (state.totalCount > 0) "%,d items".format(state.totalCount) else null
+    val subtitle = if (state.totalCount > 0) stringResource(R.string.media_items_count, state.totalCount) else null
 
     ScreenScaffold(
-        title = categoryType.label,
+        title = stringResource(categoryType.labelRes),
         subtitle = subtitle,
         onOpenDrawer = onOpenDrawer,
         actions = {
@@ -117,7 +120,7 @@ fun MediaStoreCategoryScreen(
             IconButton(onClick = { showSortMenu = true }) {
                 Icon(
                     Icons.Outlined.Sort,
-                    contentDescription = "Sort",
+                    contentDescription = stringResource(R.string.cd_sort),
                     tint = MaterialTheme.colorScheme.onPrimary,
                 )
             }
@@ -127,7 +130,7 @@ fun MediaStoreCategoryScreen(
             }) {
                 Icon(
                     if (viewMode == ViewMode.GRID) Icons.Outlined.ViewList else Icons.Outlined.GridView,
-                    contentDescription = "Toggle view",
+                    contentDescription = stringResource(R.string.cd_toggle_layout),
                     tint = MaterialTheme.colorScheme.onPrimary,
                 )
             }
@@ -138,7 +141,7 @@ fun MediaStoreCategoryScreen(
             ) {
                 SortType.entries.forEach { sort ->
                     DropdownMenuItem(
-                        text = { Text(sort.label) },
+                        text = { Text(sortTypeLabel(sort)) },
                         onClick = {
                             sortType = sort
                             showSortMenu = false
@@ -164,13 +167,13 @@ fun MediaStoreCategoryScreen(
                 }
                 state.error != null -> {
                     ErrorStateView(
-                        message = state.error ?: "Error",
+                        message = state.error ?: stringResource(R.string.media_error),
                         onRetry = { viewModel.retry() },
                     )
                 }
                 sortedItems.isEmpty() -> {
                     EmptyStateView(
-                        title = "No ${categoryType.label.lowercase()} found",
+                        title = stringResource(R.string.media_empty_category, stringResource(categoryType.labelRes).lowercase()),
                     )
                 }
                 else -> {
