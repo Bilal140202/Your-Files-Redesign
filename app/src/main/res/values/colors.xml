@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="blue_primary">#1565C0</color>
-    <color name="blue_primary_dark">#0D47A1</color>
-    <color name="blue_accent">#42A5F5</color>
+    <color name="brand_primary">#4F5BD5</color>
+    <color name="brand_primary_dark">#3B3F8F</color>
+    <color name="brand_accent">#E8A13C</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="ic_launcher_background">#0D1B2A</color>
+    <color name="window_light">#FFFAF9F7</color>
+    <color name="window_dark">#FF141317</color>
+    <color name="ic_launcher_background">#4F5BD5</color>
 </resources>

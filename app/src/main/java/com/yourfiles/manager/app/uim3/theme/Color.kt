@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
 enum class ItemLayoutStyle {
     /** Standard Material list rows with icon + text + meta */
     LIST_ROW,
-    /** Each item in its own card (like Google Files) */
+    /** Each item in its own card (roomy, floating) */
     CARD,
     /** Compact rows with no dividers, minimal padding */
     COMPACT,
@@ -46,7 +46,6 @@ data class ThemeColors(
     val cornerRadius: Int? = null,
     // ── Card style hint ────────────────────────────────────────────────
     val cardElevation: Float = 0f,
-    val outlinedCards: Boolean = false,
     // ── Header bar style ───────────────────────────────────────────────
     val coloredHeader: Boolean = true,
 
@@ -59,13 +58,13 @@ data class ThemeColors(
     val itemLayoutStyle: ItemLayoutStyle = ItemLayoutStyle.LIST_ROW,
 
     /** List item height in dp (for LIST_ROW and COMPACT) */
-    val listItemHeight: Int = 56,
+    val listItemHeight: Int = 60,
 
     /** File/folder icon size in dp */
     val fileIconSize: Int = 24,
 
     /** Thumbnail size in dp (for images/videos in list) */
-    val thumbnailSize: Int = 40,
+    val thumbnailSize: Int = 44,
 
     /** Folder icon size in dp (grid mode) */
     val folderGridIconSize: Int = 48,
@@ -76,19 +75,13 @@ data class ThemeColors(
     /** Whether to show date in list items */
     val showDateInList: Boolean = true,
 
-    /** Whether to show breadcrumb path in explorer header */
-    val showBreadcrumb: Boolean = true,
-
     /** Corner radius for card-style items in dp */
-    val itemCornerRadius: Int = 8,
+    val itemCornerRadius: Int = 12,
 
     /** Horizontal padding for the file list in dp */
     val listHorizontalPadding: Int = 0,
 
-    /** Vertical spacing between items in grid mode in dp */
-    val gridSpacing: Int = 0,
-
-    /** Custom folder icon color (null = use default orange) */
+    /** Custom folder icon color (null = use default amber) */
     val folderIconColor: Color? = null,
 
     /** Whether items have a subtle background highlight on hover/press */
@@ -98,74 +91,74 @@ data class ThemeColors(
     val showSizeInList: Boolean = true,
 )
 
-// ── Default Light neutral tokens ────────────────────────────────────────
-val backgroundLight = Color(0xFFFAFAFA)
-val onBackgroundLight = Color(0xFF212121)
+// ── Default Light neutral tokens (warm paper) ───────────────────────────
+val backgroundLight = Color(0xFFFAF9F7)
+val onBackgroundLight = Color(0xFF1B1B1F)
 val surfaceLight = Color(0xFFFFFFFF)
-val onSurfaceLight = Color(0xFF212121)
-val surfaceVariantLight = Color(0xFFF5F5F5)
-val onSurfaceVariantLight = Color(0xFF757575)
-val outlineLight = Color(0xFFBDBDBD)
-val outlineVariantLight = Color(0xFFE0E0E0)
+val onSurfaceLight = Color(0xFF1B1B1F)
+val surfaceVariantLight = Color(0xFFF2F0EC)
+val onSurfaceVariantLight = Color(0xFF5C5E66)
+val outlineLight = Color(0xFFC8C6C0)
+val outlineVariantLight = Color(0xFFE6E4DF)
 val scrimLight = Color(0xFF000000)
-val inverseSurfaceLight = Color(0xFF212121)
-val inverseOnSurfaceLight = Color(0xFFF5F5F5)
-val surfaceDimLight = Color(0xFFE0E0E0)
-val surfaceBrightLight = Color(0xFFFFFFFF)
+val inverseSurfaceLight = Color(0xFF30302F)
+val inverseOnSurfaceLight = Color(0xFFF2F0EC)
+val surfaceDimLight = Color(0xFFDBD9D4)
+val surfaceBrightLight = Color(0xFFFBFAF8)
 val surfaceContainerLowestLight = Color(0xFFFFFFFF)
-val surfaceContainerLowLight = Color(0xFFF5F5F5)
-val surfaceContainerLight = Color(0xFFF0F0F0)
-val surfaceContainerHighLight = Color(0xFFEEEEEE)
-val surfaceContainerHighestLight = Color(0xFFE8E8E8)
+val surfaceContainerLowLight = Color(0xFFF5F4F1)
+val surfaceContainerLight = Color(0xFFF0EFEB)
+val surfaceContainerHighLight = Color(0xFFEAE8E4)
+val surfaceContainerHighestLight = Color(0xFFE4E2DE)
 
-// ── Default Dark neutral tokens ─────────────────────────────────────────
-val backgroundDark = Color(0xFF121212)
-val onBackgroundDark = Color(0xFFE0E0E0)
-val surfaceDark = Color(0xFF1E1E1E)
-val onSurfaceDark = Color(0xFFE0E0E0)
-val surfaceVariantDark = Color(0xFF2C2C2C)
-val onSurfaceVariantDark = Color(0xFFBDBDBD)
-val outlineDark = Color(0xFF757575)
-val outlineVariantDark = Color(0xFF424242)
+// ── Default Dark neutral tokens (deep warm charcoal) ────────────────────
+val backgroundDark = Color(0xFF141317)
+val onBackgroundDark = Color(0xFFE4E1E6)
+val surfaceDark = Color(0xFF1D1C21)
+val onSurfaceDark = Color(0xFFE4E1E6)
+val surfaceVariantDark = Color(0xFF2A292E)
+val onSurfaceVariantDark = Color(0xFFC7C5CC)
+val outlineDark = Color(0xFF8F8D95)
+val outlineVariantDark = Color(0xFF3A393E)
 val scrimDark = Color(0xFF000000)
-val inverseSurfaceDark = Color(0xFFE0E0E0)
-val inverseOnSurfaceDark = Color(0xFF212121)
-val surfaceDimDark = Color(0xFF121212)
-val surfaceBrightDark = Color(0xFF2C2C2C)
-val surfaceContainerLowestDark = Color(0xFF0D0D0D)
-val surfaceContainerLowDark = Color(0xFF1A1A1A)
-val surfaceContainerDark = Color(0xFF1E1E1E)
-val surfaceContainerHighDark = Color(0xFF282828)
-val surfaceContainerHighestDark = Color(0xFF333333)
+val inverseSurfaceDark = Color(0xFFE4E1E6)
+val inverseOnSurfaceDark = Color(0xFF30302F)
+val surfaceDimDark = Color(0xFF141317)
+val surfaceBrightDark = Color(0xFF3A393E)
+val surfaceContainerLowestDark = Color(0xFF0F0E12)
+val surfaceContainerLowDark = Color(0xFF1D1C21)
+val surfaceContainerDark = Color(0xFF232227)
+val surfaceContainerHighDark = Color(0xFF2A292E)
+val surfaceContainerHighestDark = Color(0xFF353439)
 
-// ── Error tokens (constant) ─────────────────────────────────────────────
-val errorLight = Color(0xFFD32F2F)
+// ── Error tokens (soft, calm) ───────────────────────────────────────────
+val errorLight = Color(0xFFB3261E)
 val onErrorLight = Color(0xFFFFFFFF)
-val errorContainerLight = Color(0xFFFFCDD2)
-val onErrorContainerLight = Color(0xFFB71C1C)
+val errorContainerLight = Color(0xFFF9DEDC)
+val onErrorContainerLight = Color(0xFF8C1D18)
 
-val errorDark = Color(0xFFEF5350)
-val onErrorDark = Color(0xFFB71C1C)
-val errorContainerDark = Color(0xFFD32F2F)
-val onErrorContainerDark = Color(0xFFFFCDD2)
+val errorDark = Color(0xFFF2B8B5)
+val onErrorDark = Color(0xFF8C1D18)
+val errorContainerDark = Color(0xFF8C1D18)
+val onErrorContainerDark = Color(0xFFF9DEDC)
 
 // ── Semantic & Category Colors ──────────────────────────────────────────
 object AppColors {
-    val Success = Color(0xFF4CAF50)
-    val Warning = Color(0xFFFF9800)
-    val Info = Color(0xFF2196F3)
-    val Error = Color(0xFFE53935)
+    val Success = Color(0xFF3BA55D)
+    val Warning = Color(0xFFE8A13C)
+    val Info = Color(0xFF4C8DD6)
+    val Error = Color(0xFFD65B5B)
 
-    val DarkNavy = Color(0xFF0D1D2E)
-    val DarkSurface = Color(0xFF152238)
-    val DarkCard = Color(0xFF1A2D47)
+    val DarkNavy = Color(0xFF151422)
+    val DarkSurface = Color(0xFF1D1C2B)
+    val DarkCard = Color(0xFF232234)
 
-    val CategoryImages = Color(0xFFE91E63)
-    val CategoryVideos = Color(0xFF9C27B0)
-    val CategoryAudio = Color(0xFFFF9800)
-    val CategoryDocuments = Color(0xFF2196F3)
-    val CategoryApk = Color(0xFF4CAF50)
-    val CategoryArchives = Color(0xFF795548)
-    val CategoryOther = Color(0xFF607D8B)
-    val FolderColor = Color(0xFFFF9800)
+    val CategoryImages = Color(0xFFE0669B)
+    val CategoryVideos = Color(0xFF9D6BD8)
+    val CategoryAudio = Color(0xFFE8A13C)
+    val CategoryDocuments = Color(0xFF4C8DD6)
+    val CategoryApk = Color(0xFF58B368)
+    val CategoryArchives = Color(0xFFB0876A)
+    val CategoryOther = Color(0xFF8A93A6)
+    val FolderColor = Color(0xFFE8A13C)
 }

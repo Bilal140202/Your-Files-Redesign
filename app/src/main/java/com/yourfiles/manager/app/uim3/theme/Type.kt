@@ -1,6 +1,7 @@
 package com.yourfiles.manager.app.uim3.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -15,124 +16,44 @@ private val provider = GoogleFont.Provider(
     certificates = R.array.com_google_android_gms_fonts_certs
 )
 
-private val ArimoFont = GoogleFont("Arimo")
+private val JakartaFont = GoogleFont("Plus Jakarta Sans")
 
-val ArimoFontFamily = FontFamily(
-    Font(googleFont = ArimoFont, fontProvider = provider, weight = FontWeight.Normal),
-    Font(googleFont = ArimoFont, fontProvider = provider, weight = FontWeight.Medium),
-    Font(googleFont = ArimoFont, fontProvider = provider, weight = FontWeight.SemiBold),
-    Font(googleFont = ArimoFont, fontProvider = provider, weight = FontWeight.Bold),
+val BrandFontFamily = FontFamily(
+    Font(googleFont = JakartaFont, fontProvider = provider, weight = FontWeight.Normal),
+    Font(googleFont = JakartaFont, fontProvider = provider, weight = FontWeight.Medium),
+    Font(googleFont = JakartaFont, fontProvider = provider, weight = FontWeight.SemiBold),
+    Font(googleFont = JakartaFont, fontProvider = provider, weight = FontWeight.Bold),
+)
+
+/**
+ * Soft-premium type scale. Hierarchy comes from weight contrast
+ * (SemiBold titles vs Normal body) — never all-bold. Sizes stay within
+ * Material 3 ranges so components keep correct proportions.
+ */
+private val base = TextStyle(
+    fontFamily = BrandFontFamily,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
 )
 
 val AppTypography = Typography(
-    // Display — large stat numbers (e.g. 4.7 GB hero)
-    displayLarge = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 57.sp,
-        lineHeight = 64.sp,
-        letterSpacing = (-0.25).sp
-    ),
-    displayMedium = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 45.sp,
-        lineHeight = 52.sp,
-        letterSpacing = 0.sp
-    ),
-    displaySmall = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,        // "4.7 GB" hero stat
-        lineHeight = 44.sp,
-        letterSpacing = 0.sp
-    ),
-    // Headline — screen titles and section headers
-    headlineLarge = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 40.sp,
-        letterSpacing = 0.sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,        // "Great Job!", "Scan Complete"
-        lineHeight = 36.sp,
-        letterSpacing = 0.sp
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,        // "Analyzing Storage"
-        lineHeight = 32.sp,
-        letterSpacing = 0.sp
-    ),
-    // Title — card headers and category names
-    titleLarge = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,        // "Found So Far", "Categories"
-        lineHeight = 24.sp,
-        letterSpacing = 0.15.sp
-    ),
-    titleSmall = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 14.sp,        // category item titles (e.g. "Duplicate Photos")
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
-    ),
+    // Display — large stat numbers (storage heroes)
+    displayLarge = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 57.sp, lineHeight = 64.sp, letterSpacing = (-0.25).sp),
+    displayMedium = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 45.sp, lineHeight = 52.sp, letterSpacing = 0.sp),
+    displaySmall = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = 0.sp),
+    // Headline — screen titles
+    headlineLarge = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 38.sp, letterSpacing = 0.sp),
+    headlineMedium = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 33.sp, letterSpacing = 0.sp),
+    headlineSmall = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 23.sp, lineHeight = 30.sp, letterSpacing = 0.sp),
+    // Title — card headers, file names
+    titleLarge = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 28.sp, letterSpacing = 0.sp),
+    titleMedium = base.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp, letterSpacing = 0.1.sp),
+    titleSmall = base.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
     // Body — descriptive and secondary text
-    bodyLarge = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,        // "Scanning your device..."
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,        // "Finding unnecessary files...", file counts
-        lineHeight = 20.sp,
-        letterSpacing = 0.25.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,        // secondary labels (e.g. "Duplicates", "Screenshots")
-        lineHeight = 16.sp,
-        letterSpacing = 0.4.sp
-    ),
-    // Label — buttons and chips
-    labelLarge = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 16.sp,        // "Back to Home", "Clean More Files", "Review & Clean"
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 14.sp,        // "Start Cleaning"
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = ArimoFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    ),
+    bodyLarge = base.copy(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.3.sp),
+    bodyMedium = base.copy(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.2.sp),
+    bodySmall = base.copy(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.3.sp),
+    // Label — buttons, chips, metadata
+    labelLarge = base.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+    labelMedium = base.copy(fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp),
+    labelSmall = base.copy(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
 )

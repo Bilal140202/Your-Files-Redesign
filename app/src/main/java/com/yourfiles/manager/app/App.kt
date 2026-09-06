@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,9 +27,6 @@ import com.yourfiles.manager.utils.TrashManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 
 
 class App : Application() {
@@ -68,6 +66,14 @@ class App : Application() {
     }
 }
 
+/** Motion tokens — the app's single source of timing truth. */
+object MotionTokens {
+    const val EMPHASIZED_MS = 320
+    const val NORMAL_MS = 240
+    val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val ExitEasing = CubicBezierEasing(0.3f, 0f, 1f, 1f)
+}
+
 
 @ExperimentalFoundationApi
 @Composable
@@ -79,8 +85,8 @@ fun YourFilesApp(
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
 
-    // ── Dark mode ─────────────────────────────────────────────────────────
-    val isDark by remember { DarkModeSetting.isDarkMode }
+    // ── Dark mode (Light / Dark / Follow system) ─────────────────────────
+    val isDark = DarkModeSetting.resolve()
 
     CompositionLocalProvider(LocalNavController provides navController) {
         com.yourfiles.manager.app.uim3.theme.AppTheme(
@@ -100,10 +106,22 @@ fun YourFilesApp(
                     modifier = modifier,
                     navController = navController,
                     startDestination = startDestination,
-                    enterTransition = { fadeIn(animationSpec = tween(300)) + slideInHorizontally(initialOffsetX = { it / 3 }, animationSpec = tween(300)) },
-                    exitTransition = { fadeOut(animationSpec = tween(200)) + slideOutHorizontally(targetOffsetX = { -it / 3 }, animationSpec = tween(200)) },
-                    popEnterTransition = { fadeIn(animationSpec = tween(300)) + slideInHorizontally(initialOffsetX = { -it / 3 }, animationSpec = tween(300)) },
-                    popExitTransition = { fadeOut(animationSpec = tween(200)) + slideOutHorizontally(targetOffsetX = { it / 3 }, animationSpec = tween(200)) },
+                    enterTransition = {
+                        fadeIn(tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing)) +
+                                slideInHorizontally(MotionTokens.EMPHASIZED_MS, initialOffsetX = { it / 4 }, animationSpec = tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing))
+                    },
+                    exitTransition = {
+                        fadeOut(tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing)) +
+                                slideOutHorizontally(MotionTokens.NORMAL_MS, targetOffsetX = { -it / 6 }, animationSpec = tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing))
+                    },
+                    popEnterTransition = {
+                        fadeIn(tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing)) +
+                                slideInHorizontally(MotionTokens.EMPHASIZED_MS, initialOffsetX = { -it / 6 }, animationSpec = tween(MotionTokens.EMPHASIZED_MS, easing = MotionTokens.EmphasizedEasing))
+                    },
+                    popExitTransition = {
+                        fadeOut(tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing)) +
+                                slideOutHorizontally(MotionTokens.NORMAL_MS, targetOffsetX = { it / 4 }, animationSpec = tween(MotionTokens.NORMAL_MS, easing = MotionTokens.ExitEasing))
+                    },
                     builder = buildAppGraph(drawerState, scope, navController)
                 )
             }

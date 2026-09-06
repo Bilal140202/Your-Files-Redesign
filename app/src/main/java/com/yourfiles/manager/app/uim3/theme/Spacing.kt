@@ -11,13 +11,13 @@ object Spacing {
     val xxl = 24.dp
     val xxxl = 32.dp
 
-    // Screen padding
-    val screenHorizontal = 16.dp
+    // Screen padding — generous air is part of the soft-premium identity
+    val screenHorizontal = 20.dp
     val screenVertical = 12.dp
 
     // Card padding
-    val cardInner = 12.dp
-    val cardBetween = 8.dp
+    val cardInner = 16.dp
+    val cardBetween = 10.dp
 
     // List item
     val listItemVertical = 8.dp

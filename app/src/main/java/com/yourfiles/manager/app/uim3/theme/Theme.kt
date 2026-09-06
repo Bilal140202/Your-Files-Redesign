@@ -10,11 +10,11 @@ import androidx.compose.ui.unit.dp
 
 /** Build shapes from the theme's corner radius, or use defaults. */
 private fun buildShapes(cornerRadius: Int?): Shapes {
-    val r = cornerRadius ?: 12
-    val small = (r * 0.6).toInt().coerceAtLeast(4)
-    val xsmall = (r * 0.3).toInt().coerceAtLeast(2)
-    val large = (r * 1.4).toInt()
-    val xlarge = (r * 2.0).toInt()
+    val r = cornerRadius ?: 16
+    val small = (r * 0.55).toInt().coerceAtLeast(6)
+    val xsmall = (r * 0.35).toInt().coerceAtLeast(4)
+    val large = (r * 1.35).toInt()
+    val xlarge = (r * 1.9).toInt().coerceAtMost(40)
     return Shapes(
         extraSmall = RoundedCornerShape(xsmall.dp),
         small = RoundedCornerShape(small.dp),

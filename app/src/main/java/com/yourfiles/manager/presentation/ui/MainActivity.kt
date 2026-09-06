@@ -1,11 +1,10 @@
 package com.yourfiles.manager.presentation.ui
 
-import android.Manifest
 import android.Manifest.permission.READ_EXTERNAL_STORAGE
 import android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Build.VERSION.SDK_INT
@@ -20,8 +19,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.core.app.ActivityCompat
 import androidx.work.ExistingWorkPolicy
@@ -30,6 +27,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import com.yourfiles.manager.BuildConfig
 import com.yourfiles.manager.app.App
+import com.yourfiles.manager.app.DarkModeSetting
 import com.yourfiles.manager.app.YourFilesApp
 import com.yourfiles.manager.helper.ReadFileWorker
 import com.yourfiles.manager.presentation.ui.pages.PermissionRequiredComposable
@@ -40,15 +38,26 @@ import android.util.Log
 class MainActivity : AppCompatActivity() {
 
     private lateinit var requestPermissionLauncher: ActivityResultLauncher<Intent>
-    private lateinit var requestMediaPermissionLauncher: ActivityResultLauncher<Array<String>>
 
     private val hasStoragePermissionState = mutableStateOf(false)
 
+    companion object {
+        private const val PREFS_NAME = "app_prefs"
+        private const val KEY_LAST_SCAN = "last_scan_ms"
+        private const val SCAN_DEBOUNCE_MS = 15 * 60 * 1000L // 15 minutes
+        private const val LEGACY_REQUEST_CODE = 123
+    }
 
-    @SuppressLint("UnusedMaterialScaffoldPaddingParameter", "UnusedMaterial3ScaffoldPaddingParameter")
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        // Kill the light flash on dark themes: paint the window before the
+        // first frame using the resolved dark-mode preference (FM-212).
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        val dark = DarkModeSetting.resolveStatic(systemDark)
+        window.decorView.setBackgroundColor(if (dark) 0xFF141317.toInt() else 0xFFFAF9F7.toInt())
 
         hasStoragePermissionState.value = isStoragePermissionGranted()
 
@@ -56,85 +65,48 @@ class MainActivity : AppCompatActivity() {
             ActivityResultContracts.StartActivityForResult()
         ) { _ ->
             hasStoragePermissionState.value = isStoragePermissionGranted()
-            if (hasStoragePermissionState.value) {
-                onStoragePermissionGranted()
+            if (hasStoragePermission.value) {
+                onStoragePermissionGranted(force = true)
             }
         }
-
-        requestMediaPermissionLauncher = registerForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions()
-        ) { permissions ->
-            val allGranted = permissions.entries.all { it.value }
-            if (allGranted) {
-                // Granular permissions granted, but we still need all-files on Android 11+
-                if (SDK_INT >= Build.VERSION_CODES.R) {
-                    if (Environment.isExternalStorageManager()) {
-                        onStoragePermissionGranted()
-                    }
-                } else {
-                    onStoragePermissionGranted()
-                }
-            }
-            hasStoragePermissionState.value = isStoragePermissionGranted()
-        }
-
-        val prefs = getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
-        val onboardingShownState = mutableStateOf(prefs.getBoolean("onboarding_shown", true))
 
         setContent {
-            val onboardingShown by onboardingShownState
             val hasStoragePermission by hasStoragePermissionState
 
             LaunchedEffect(hasStoragePermission) {
                 if (hasStoragePermission) {
-                    onStoragePermissionGranted()
+                    onStoragePermissionGranted(force = false)
                 }
             }
 
-            when {
-                !onboardingShown -> {
-                    // Skip onboarding for ES elegance - go straight to permission
-                    prefs.edit().putBoolean("onboarding_shown", true).apply()
-                    onboardingShownState.value = true
-                }
-                !hasStoragePermission -> {
-                    PermissionRequiredComposable(
-                        onRequestPermission = { seekStoragePermission() },
-                        onRefreshPermissionState = {
-                            hasStoragePermissionState.value = isStoragePermissionGranted()
-                        }
-                    )
-                }
-                else -> {
-                    YourFilesApp(startDestination = com.yourfiles.manager.app.Routes.HOME)
-                }
+            if (!hasStoragePermission) {
+                PermissionRequiredComposable(
+                    onRequestPermission = { seekStoragePermission() },
+                    onRefreshPermissionState = {
+                        hasStoragePermissionState.value = isStoragePermissionGranted()
+                    }
+                )
+            } else {
+                YourFilesApp(startDestination = com.yourfiles.manager.app.Routes.HOME)
             }
         }
-
     }
 
     private fun isStoragePermissionGranted(): Boolean {
         return if (SDK_INT >= Build.VERSION_CODES.R) {
+            // Android 11+: the app is a full file manager and requires
+            // all-files access (MANAGE_EXTERNAL_STORAGE).
             Environment.isExternalStorageManager()
-        } else if (SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // Android 13+: granular media permissions
-            val images = ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES)
-            val video = ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO)
-            val audio = ActivityCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_AUDIO)
-            images == PackageManager.PERMISSION_GRANTED &&
-                    video == PackageManager.PERMISSION_GRANTED &&
-                    audio == PackageManager.PERMISSION_GRANTED
         } else {
-            val result = ActivityCompat.checkSelfPermission(this, READ_EXTERNAL_STORAGE)
-            val result1 = ActivityCompat.checkSelfPermission(this, WRITE_EXTERNAL_STORAGE)
-            result == PackageManager.PERMISSION_GRANTED && result1 == PackageManager.PERMISSION_GRANTED
+            val read = ActivityCompat.checkSelfPermission(this, READ_EXTERNAL_STORAGE)
+            val write = ActivityCompat.checkSelfPermission(this, WRITE_EXTERNAL_STORAGE)
+            read == PackageManager.PERMISSION_GRANTED && write == PackageManager.PERMISSION_GRANTED
         }
     }
 
-
     private fun seekStoragePermission() {
         if (SDK_INT >= Build.VERSION_CODES.R) {
-            // Android 11+: request MANAGE_EXTERNAL_STORAGE
+            // Android 11+: request MANAGE_EXTERNAL_STORAGE (full file manager scope)
             val intent: Intent = try {
                 val uri: Uri = Uri.parse("package:" + BuildConfig.APPLICATION_ID)
                 Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, uri)
@@ -144,24 +116,27 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             requestPermissionLauncher.launch(intent)
-        } else if (SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // Android 13+: granular media permissions
-            requestMediaPermissionLauncher.launch(arrayOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO,
-                Manifest.permission.READ_MEDIA_AUDIO,
-            ))
         } else {
-            if (SDK_INT >= Build.VERSION_CODES.M) {
-                requestPermissions(arrayOf(WRITE_EXTERNAL_STORAGE, READ_EXTERNAL_STORAGE), 123)
-            }
+            requestPermissions(arrayOf(WRITE_EXTERNAL_STORAGE, READ_EXTERNAL_STORAGE), LEGACY_REQUEST_CODE)
         }
-
     }
 
-
-    private fun onStoragePermissionGranted() {
+    /**
+     * Schedule the file-index scan.
+     *
+     * @param force true after an explicit permission grant (always scan);
+     *              false for the passive launch-time check (debounced so the
+     *              index worker does not restart on every resume).
+     */
+    private fun onStoragePermissionGranted(force: Boolean) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val last = prefs.getLong(KEY_LAST_SCAN, 0L)
+        if (!force && System.currentTimeMillis() - last < SCAN_DEBOUNCE_MS) {
+            Log.d("MainActivity", "Scan debounced (last run ${System.currentTimeMillis() - last}ms ago)")
+            return
+        }
         Log.d("MainActivity", "Storage permission granted. Starting file scan.")
+        prefs.edit().putLong(KEY_LAST_SCAN, System.currentTimeMillis()).apply()
         val workManager = WorkManager.getInstance(applicationContext)
         workManager.enqueueUniqueWork(
             "file reader",
@@ -172,13 +147,14 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
-        if (requestCode == 123 && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
+        if (requestCode == LEGACY_REQUEST_CODE && grantResults.isNotEmpty() &&
+            grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+        ) {
             hasStoragePermissionState.value = true
-            onStoragePermissionGranted()
+            onStoragePermissionGranted(force = true)
         } else {
             hasStoragePermissionState.value = isStoragePermissionGranted()
         }
@@ -189,5 +165,4 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         hasStoragePermissionState.value = isStoragePermissionGranted()
     }
-
 }
