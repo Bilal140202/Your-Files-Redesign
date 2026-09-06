@@ -7,20 +7,20 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.yourfiles.manager.app.Routes.Companion.EXPLORER
-import com.yourfiles.manager.app.Routes.Companion.FILE_DETAIL_VIEWER
-import com.yourfiles.manager.app.Routes.Companion.FOLDER_ORGANISER
-import com.yourfiles.manager.app.Routes.Companion.FLAT_DUPLICATES_FILE_MANAGER
-import com.yourfiles.manager.app.Routes.Companion.FLAT_IMAGES_FILE_MANAGER
-import com.yourfiles.manager.app.Routes.Companion.FLAT_LARGE_FILE_MANAGER
-import com.yourfiles.manager.app.Routes.Companion.FLAT_SCREENSHOTS_FILE_MANAGER
-import com.yourfiles.manager.app.Routes.Companion.FLAT_VIDEOS_FILE_MANAGER
-import com.yourfiles.manager.app.Routes.Companion.FLAT_WHATSAPP_FILE_MANAGER
-import com.yourfiles.manager.app.Routes.Companion.HOME
-import com.yourfiles.manager.app.Routes.Companion.MEDIA_STORE_CATEGORY
-import com.yourfiles.manager.app.Routes.Companion.OPTIMISE_IMAGES
-import com.yourfiles.manager.app.Routes.Companion.SETTINGS
-import com.yourfiles.manager.app.Routes.Companion.TRASH
+import com.yourfiles.manager.app.Routes.EXPLORER
+import com.yourfiles.manager.app.Routes.FILE_DETAIL_VIEWER
+import com.yourfiles.manager.app.Routes.FOLDER_ORGANISER
+import com.yourfiles.manager.app.Routes.FLAT_DUPLICATES_FILE_MANAGER
+import com.yourfiles.manager.app.Routes.FLAT_IMAGES_FILE_MANAGER
+import com.yourfiles.manager.app.Routes.FLAT_LARGE_FILE_MANAGER
+import com.yourfiles.manager.app.Routes.FLAT_SCREENSHOTS_FILE_MANAGER
+import com.yourfiles.manager.app.Routes.FLAT_VIDEOS_FILE_MANAGER
+import com.yourfiles.manager.app.Routes.FLAT_WHATSAPP_FILE_MANAGER
+import com.yourfiles.manager.app.Routes.HOME
+import com.yourfiles.manager.app.Routes.MEDIA_STORE_CATEGORY
+import com.yourfiles.manager.app.Routes.OPTIMISE_IMAGES
+import com.yourfiles.manager.app.Routes.SETTINGS
+import com.yourfiles.manager.app.Routes.TRASH
 import com.yourfiles.manager.presentation.ui.components.ESDrawerContent
 import com.yourfiles.manager.presentation.ui.pages.ESHomeScreen
 import com.yourfiles.manager.presentation.ui.pages.FileBrowserScreen
@@ -56,6 +56,13 @@ fun buildAppGraph(
                     launchSingleTop = true
                 }
             },
+            onSearchFiles = {
+                // Honest search entry point: opens the browser with search active
+                navController.navigate("$EXPLORER?path=&search=true") {
+                    popUpTo(HOME) { inclusive = false }
+                    launchSingleTop = true
+                }
+            },
             onNavigateToRoute = { route ->
                 navController.navigate(route)
             },
@@ -65,18 +72,24 @@ fun buildAppGraph(
         )
     }
     composable(
-        route = "$EXPLORER?path={path}",
+        route = "$EXPLORER?path={path}&search={search}",
         arguments = listOf(
             navArgument("path") {
                 type = NavType.StringType
                 nullable = true
                 defaultValue = null
-            }
+            },
+            navArgument("search") {
+                type = NavType.BoolType
+                defaultValue = false
+            },
         )
     ) { backStackEntry ->
         val path = backStackEntry.arguments?.getString("path")
+        val startInSearch = backStackEntry.arguments?.getBoolean("search") ?: false
         FileBrowserScreen(
             initialPath = path,
+            startInSearch = startInSearch,
             onOpenDrawer = {
                 scope.launch { drawerState.open() }
             },
@@ -101,7 +114,7 @@ fun buildAppGraph(
         FlatScreenshotsFileManager(onOpenDrawer = openDrawer)
     }
     composable(FLAT_WHATSAPP_FILE_MANAGER) {
-        WhatsAppCleanerPage()
+        WhatsAppCleanerPage(onOpenDrawer = openDrawer)
     }
     composable(TRASH) {
         TrashPage()
@@ -154,7 +167,7 @@ fun buildAppGraph(
             navArgument("md5") { type = NavType.StringType; nullable = true; defaultValue = null },
         )
     ) { backStackEntry ->
-        val url = backStackEntry.arguments?.getString("url")!!
+        val url = backStackEntry.arguments?.getString("url") ?: return@composable
         val category = backStackEntry.arguments?.getString("category") ?: ""
         val md5 = backStackEntry.arguments?.getString("md5")
         val resolvedUrl = Uri.decode(url)
@@ -163,23 +176,21 @@ fun buildAppGraph(
 }
 
 
-interface Routes {
-    companion object {
-        const val HOME = "/home"
-        const val EXPLORER = "/explorer"
-        const val FLAT_DUPLICATES_FILE_MANAGER = "/flat-duplicates-file-manager"
-        const val FLAT_IMAGES_FILE_MANAGER = "/flat-images-file-manager"
-        const val FLAT_VIDEOS_FILE_MANAGER = "/flat-videos-file-manager"
-        const val FLAT_LARGE_FILE_MANAGER = "/flat-large-file-manager"
-        const val FLAT_SCREENSHOTS_FILE_MANAGER = "/flat-screenshots-file-manager"
-        const val FLAT_WHATSAPP_FILE_MANAGER = "/flat-whatsapp-file-manager"
-        const val ONBOARDING = "/onboarding"
-        const val OPTIMISE_IMAGES = "/optimise-images"
-        const val FILE_DETAIL_VIEWER = "/file-detail-viewer"
-        const val TRASH = "/trash"
-        const val SETTINGS = "/settings"
-        const val ANALYZER = "/analyzer"
-        const val MEDIA_STORE_CATEGORY = "/media-category"
-        const val FOLDER_ORGANISER = "/folder-organiser"
-    }
+/** Route constants. */
+object Routes {
+    const val HOME = "/home"
+    const val EXPLORER = "/explorer"
+    const val FLAT_DUPLICATES_FILE_MANAGER = "/flat-duplicates-file-manager"
+    const val FLAT_IMAGES_FILE_MANAGER = "/flat-images-file-manager"
+    const val FLAT_VIDEOS_FILE_MANAGER = "/flat-videos-file-manager"
+    const val FLAT_LARGE_FILE_MANAGER = "/flat-large-file-manager"
+    const val FLAT_SCREENSHOTS_FILE_MANAGER = "/flat-screenshots-file-manager"
+    const val FLAT_WHATSAPP_FILE_MANAGER = "/flat-whatsapp-file-manager"
+    const val OPTIMISE_IMAGES = "/optimise-images"
+    const val FILE_DETAIL_VIEWER = "/file-detail-viewer"
+    const val TRASH = "/trash"
+    const val SETTINGS = "/settings"
+    const val ANALYZER = "/analyzer"
+    const val MEDIA_STORE_CATEGORY = "/media-category"
+    const val FOLDER_ORGANISER = "/folder-organiser"
 }

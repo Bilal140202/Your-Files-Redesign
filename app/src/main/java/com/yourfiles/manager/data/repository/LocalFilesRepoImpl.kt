@@ -36,6 +36,10 @@ class LocalFilesRepoImpl(private val dao: LocalFilesDao) : LocalFilesRepo {
         return dao.getFilesViaQuery(SimpleSQLiteQuery(query))
     }
 
+    override fun getFilesViaQueryWithArgs(query: String, args: List<Any?>): Flow<List<LocalFile>> {
+        return dao.getFilesViaQuery(SimpleSQLiteQuery(query, args.toTypedArray()))
+    }
+
     override fun fileAlreadyExists(md5: String): Boolean {
         return dao.fileExists(md5)
     }
@@ -58,8 +62,10 @@ class LocalFilesRepoImpl(private val dao: LocalFilesDao) : LocalFilesRepo {
 
     override suspend fun applyOptimisationResults(results: List<Pair<String, Long>>) {
         App.instance.db.withTransaction {
-            results.forEach { (id, newSizeKb) ->
-                dao.updateSizeAndMarkAsOptimised(id, newSizeKb)
+            // `size` column stores BYTES everywhere in the app — persisting KB
+            // here previously corrupted the unit contract by 1024× (FM-008).
+            results.forEach { (id, newSizeBytes) ->
+                dao.updateSizeAndMarkAsOptimised(id, newSizeBytes)
             }
         }
     }

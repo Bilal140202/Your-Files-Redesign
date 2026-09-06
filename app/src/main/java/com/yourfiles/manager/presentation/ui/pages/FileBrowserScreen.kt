@@ -2,8 +2,6 @@ package com.yourfiles.manager.presentation.ui.pages
 
 import android.content.Intent
 import android.net.Uri
-import android.text.format.Formatter
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -13,12 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import java.io.File
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,43 +35,37 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.ContentPasteGo
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.Surface
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -81,8 +73,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -104,37 +100,57 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.yourfiles.manager.app.uim3.theme.FolderColor
-import com.yourfiles.manager.app.AppThemeManager
-import com.yourfiles.manager.app.uim3.theme.ItemLayoutStyle
-import com.yourfiles.manager.app.uim3.theme.categoryColorForExtension
 import androidx.compose.ui.res.stringResource
-import com.yourfiles.manager.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yourfiles.manager.R
+import com.yourfiles.manager.app.AppThemeManager
 import com.yourfiles.manager.app.LocalNavController
 import com.yourfiles.manager.app.Routes
+import com.yourfiles.manager.app.uim3.theme.FolderColor
+import com.yourfiles.manager.app.uim3.theme.ItemLayoutStyle
+import com.yourfiles.manager.app.uim3.theme.categoryColorForExtension
 import com.yourfiles.manager.domain.model.FileItem
-import com.yourfiles.manager.presentation.ui.components.common.thumbnail.FileThumbnailCompose
 import com.yourfiles.manager.presentation.ui.components.common.EmptyStateView
+import com.yourfiles.manager.presentation.ui.components.common.thumbnail.FileThumbnailCompose
+import com.yourfiles.manager.presentation.vm.ClipboardMode
+import com.yourfiles.manager.presentation.vm.ExplorerEvent
+import com.yourfiles.manager.presentation.vm.ExplorerState
 import com.yourfiles.manager.presentation.vm.FileExplorerViewModel
+import com.yourfiles.manager.presentation.vm.PasteConflict
 import com.yourfiles.manager.presentation.vm.SortType
 import com.yourfiles.manager.presentation.vm.ViewMode
+import com.yourfiles.manager.utils.formatBytes
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+/** Resource-backed label for a [SortType] (single phrasing everywhere — FM-202). */
+@Composable
+fun sortTypeLabel(sort: SortType): String = when (sort) {
+    SortType.NAME_ASC -> stringResource(R.string.sort_name_asc)
+    SortType.NAME_DESC -> stringResource(R.string.sort_name_desc)
+    SortType.SIZE_ASC -> stringResource(R.string.sort_size_asc)
+    SortType.SIZE_DESC -> stringResource(R.string.sort_size_desc)
+    SortType.DATE_ASC -> stringResource(R.string.sort_date_asc)
+    SortType.DATE_DESC -> stringResource(R.string.sort_date_desc)
+    SortType.TYPE_ASC -> stringResource(R.string.sort_type_asc)
+    SortType.TYPE_DESC -> stringResource(R.string.sort_type_desc)
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, FlowPreview::class)
 @Composable
 fun FileBrowserScreen(
     initialPath: String? = null,
+    startInSearch: Boolean = false,
     onOpenDrawer: () -> Unit,
     viewModel: FileExplorerViewModel = viewModel(),
 ) {
@@ -142,10 +158,12 @@ fun FileBrowserScreen(
     val context = LocalContext.current
     val navController = LocalNavController.current
     val displayItems = state.displayItems
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
+    var createFolderError by remember { mutableStateOf<String?>(null) }
 
     // Search state
     var isSearchActive by remember { mutableStateOf(false) }
@@ -157,6 +175,10 @@ fun FileBrowserScreen(
     var showRenameDialog by remember { mutableStateOf(false) }
     var renamePath by remember { mutableStateOf("") }
     var renameInput by remember { mutableStateOf("") }
+    var renameError by remember { mutableStateOf<String?>(null) }
+
+    // Paste conflict
+    var pasteConflictCollisions by remember { mutableStateOf<List<String>?>(null) }
 
     // More bottom sheet
     var showMoreSheet by remember { mutableStateOf(false) }
@@ -164,24 +186,27 @@ fun FileBrowserScreen(
 
     // Info bottom sheet
     var showInfoSheet by remember { mutableStateOf(false) }
-    var infoText by remember { mutableStateOf("") }
 
-    // Overflow menu state
+    // Details loaded from the VM (off the main thread — FM-106)
+    data class DetailRow(val label: String, val value: String)
+    var detailRows by remember { mutableStateOf<List<DetailRow>>(emptyList()) }
+
+    // Overflow + sort menus
     var showOverflowMenu by remember { mutableStateOf(false) }
-
-    // Sort menu
     var showSortMenu by remember { mutableStateOf(false) }
 
-    val scrollState = rememberLazyListState()
+    val listScrollState = rememberLazyListState()
+    val gridScrollState = rememberLazyGridState()
 
     LaunchedEffect(Unit) {
         viewModel.initWithNavPath(initialPath)
+        if (startInSearch) isSearchActive = true
     }
 
+    // Scroll to top when the folder changes (works for grid too — FM-116)
     LaunchedEffect(state.currentPath) {
-        if (scrollState.firstVisibleItemIndex > 0) {
-            scrollState.animateScrollToItem(0)
-        }
+        listScrollState.scrollToItem(0)
+        gridScrollState.scrollToItem(0)
     }
 
     // Debounce search
@@ -201,19 +226,96 @@ fun FileBrowserScreen(
         }
     }
 
-    // Single BackHandler that handles ALL back logic internally.
-    // Priority: close sheets/search > exit selection > folder up > pop NavHost
+    // ===== OPERATION EVENTS (snackbars / conflict dialogs) =====
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is ExplorerEvent.PasteDone -> {
+                    val failedCount = event.result.failed.size
+                    when {
+                        event.result.isFullSuccess -> snackbarHostState.showSnackbar(
+                            context.getString(R.string.browser_paste_done, event.result.succeeded.size)
+                        )
+                        event.result.hasPartialFailure -> snackbarHostState.showSnackbar(
+                            context.getString(
+                                R.string.browser_op_partial_failure,
+                                event.result.succeeded.size, failedCount,
+                            )
+                        )
+                        else -> snackbarHostState.showSnackbar(
+                            context.getString(R.string.browser_paste_failed)
+                        )
+                    }
+                }
+                is ExplorerEvent.DeleteDone -> {
+                    val failedCount = event.result.failed.size
+                    val message = when {
+                        event.result.isFullSuccess ->
+                            context.getString(R.string.browser_delete_done, event.result.moved.size)
+                        event.result.hasPartialFailure ->
+                            context.getString(R.string.browser_op_partial_failure, event.result.moved.size, failedCount)
+                        else -> event.result.failed.values.firstOrNull()
+                            ?: context.getString(R.string.browser_delete_failed)
+                    }
+                    if (event.result.moved.isNotEmpty()) {
+                        val undoLabel = context.getString(R.string.trash_undo)
+                        val result = snackbarHostState.showSnackbar(
+                            message = message,
+                            actionLabel = undoLabel,
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.undoDelete(event.undoEntries)
+                        }
+                    } else {
+                        snackbarHostState.showSnackbar(message)
+                    }
+                }
+                is ExplorerEvent.PasteConflict -> pasteConflictCollisions = event.colliding
+                is ExplorerEvent.RenameDone -> {
+                    if (event.success) {
+                        showRenameDialog = false
+                        renameInput = ""
+                    } else {
+                        renameError = event.error
+                    }
+                }
+                is ExplorerEvent.CreateFolderDone -> {
+                    if (event.success) {
+                        showCreateFolderDialog = false
+                        newFolderName = ""
+                    } else {
+                        createFolderError = event.error
+                    }
+                }
+                is ExplorerEvent.DetailsLoaded -> detailRows = listOf(
+                    DetailRow(context.getString(R.string.details_name), event.name),
+                    DetailRow(context.getString(R.string.details_type), event.type),
+                    DetailRow(context.getString(R.string.details_size), event.size),
+                    DetailRow(context.getString(R.string.details_modified), event.modified),
+                    DetailRow(context.getString(R.string.details_path), event.path),
+                )
+                null -> Unit
+            }
+            viewModel.consumeEvent()
+        }
+    }
+
+    // Single BackHandler handling ALL back logic internally.
     BackHandler(enabled = true) {
         when {
-            showMoreSheet -> { showMoreSheet = false }
-            showInfoSheet -> { showInfoSheet = false }
-            showSortMenu -> { showSortMenu = false }
-            showOverflowMenu -> { showOverflowMenu = false }
+            showMoreSheet -> showMoreSheet = false
+            showInfoSheet -> showInfoSheet = false
+            showSortMenu -> showSortMenu = false
+            showOverflowMenu -> showOverflowMenu = false
             showDeleteDialog || showRenameDialog || showCreateFolderDialog -> {
                 showDeleteDialog = false
                 showRenameDialog = false
                 showCreateFolderDialog = false
                 newFolderName = ""
+                renameError = null
+                createFolderError = null
             }
             isSearchActive -> {
                 isSearchActive = false
@@ -221,98 +323,134 @@ fun FileBrowserScreen(
                 viewModel.setSearchQuery("")
                 keyboardController?.hide()
             }
-            state.isMultiSelectMode -> {
-                viewModel.exitMultiSelect()
-            }
-            !viewModel.isAtRoot() -> {
-                viewModel.navigateUp()
-            }
-            else -> {
-                // At storage root — pop back to home
-                navController.popBackStack()
-            }
+            state.isMultiSelectMode -> viewModel.exitMultiSelect()
+            !viewModel.isAtRoot() -> viewModel.navigateUp()
+            else -> navController.popBackStack()
         }
     }
 
     // ===== DIALOGS =====
 
-    // Create folder dialog
     if (showCreateFolderDialog) {
         AlertDialog(
-            onDismissRequest = { showCreateFolderDialog = false },
+            onDismissRequest = { showCreateFolderDialog = false; createFolderError = null },
             title = { Text(stringResource(R.string.browser_new_folder)) },
             text = {
-                OutlinedTextField(
-                    value = newFolderName,
-                    onValueChange = { newFolderName = it },
-                    label = { Text(stringResource(R.string.browser_folder_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column {
+                    OutlinedTextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it; createFolderError = null },
+                        label = { Text(stringResource(R.string.browser_folder_name)) },
+                        isError = createFolderError != null,
+                        supportingText = { createFolderError?.let { Text(it) } },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        if (newFolderName.isNotBlank()) {
-                            viewModel.createFolder(newFolderName.trim())
-                            showCreateFolderDialog = false
-                            newFolderName = ""
-                        }
-                    },
+                    onClick = { viewModel.createFolder(newFolderName.trim()) },
                     enabled = newFolderName.isNotBlank(),
                 ) { Text(stringResource(R.string.browser_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateFolderDialog = false }) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = { showCreateFolderDialog = false; createFolderError = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
 
-    // Delete dialog
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text(stringResource(R.string.browser_move_to_recycle_bin)) },
-            text = { Text(stringResource(R.string.browser_move_to_bin_confirmation, state.selectedItems.size)) },
+            icon = {
+                Icon(
+                    Icons.Outlined.Delete, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            title = { Text(stringResource(R.string.browser_move_to_trash)) },
+            text = {
+                Text(stringResource(R.string.browser_move_to_trash_confirmation, state.selectedItems.size))
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteSelected { showDeleteDialog = false }
-                }) { Text(stringResource(R.string.browser_move_to_bin), color = MaterialTheme.colorScheme.error) }
+                }) {
+                    Text(
+                        stringResource(R.string.browser_move_to_trash),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             },
         )
     }
 
-    // Rename dialog
     if (showRenameDialog) {
         AlertDialog(
-            onDismissRequest = { showRenameDialog = false },
+            onDismissRequest = { showRenameDialog = false; renameError = null },
             title = { Text(stringResource(R.string.browser_rename)) },
             text = {
                 OutlinedTextField(
                     value = renameInput,
-                    onValueChange = { renameInput = it },
+                    onValueChange = { renameInput = it; renameError = null },
                     label = { Text(stringResource(R.string.browser_new_name)) },
+                    isError = renameError != null,
+                    supportingText = { renameError?.let { Text(it) } },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        if (renameInput.isNotBlank()) {
-                            viewModel.renameItem(renamePath, renameInput.trim()) {
-                                showRenameDialog = false
-                            }
-                        }
-                    },
-                    enabled = renameInput.isNotBlank() && renameInput != java.io.File(renamePath).name,
+                    onClick = { viewModel.renameItem(renamePath, renameInput.trim()) {} },
+                    enabled = renameInput.isNotBlank() && renameInput.trim() != java.io.File(renamePath).name,
                 ) { Text(stringResource(R.string.browser_rename)) }
             },
             dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = { showRenameDialog = false; renameError = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    // Paste conflict resolution (FM-001: replaces the old silent skip+delete)
+    pasteConflictCollisions?.let { collisions ->
+        AlertDialog(
+            onDismissRequest = { pasteConflictCollisions = null },
+            title = { Text(stringResource(R.string.paste_conflict_title)) },
+            text = {
+                Text(
+                    if (collisions.size == 1)
+                        stringResource(R.string.paste_conflict_body_one, collisions.first())
+                    else
+                        stringResource(R.string.paste_conflict_body_many, collisions.size),
+                )
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        pasteConflictCollisions = null
+                        viewModel.pasteClipboardWith(PasteConflict.RENAME) {}
+                    }) { Text(stringResource(R.string.paste_conflict_keep_both)) }
+                    TextButton(onClick = {
+                        pasteConflictCollisions = null
+                        viewModel.pasteClipboardWith(PasteConflict.REPLACE) {}
+                    }) { Text(stringResource(R.string.paste_conflict_replace)) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pasteConflictCollisions = null }) {
+                    Text(stringResource(R.string.paste_conflict_skip))
+                }
             },
         )
     }
@@ -326,67 +464,32 @@ fun FileBrowserScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 32.dp),
             ) {
                 Text(
                     text = stringResource(R.string.browser_more_options),
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 16.dp),
+                    modifier = Modifier.padding(bottom = 8.dp, start = 8.dp),
                 )
-
-                // Share
-                val shareTitle = stringResource(R.string.browser_share)
                 BottomSheetAction(
                     icon = Icons.Outlined.Share,
-                    label = shareTitle,
+                    label = stringResource(R.string.browser_share),
                     onClick = {
                         showMoreSheet = false
-                        val firstFile = state.selectedItems.firstOrNull() ?: return@BottomSheetAction
-                        val file = java.io.File(firstFile)
-                        if (file.exists()) {
-                            val uri = androidx.core.content.FileProvider.getUriForFile(
-                                context, "${context.packageName}.provider", file
-                            )
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "*/*"
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, shareTitle))
-                        }
+                        shareSelectedFiles(context, state)
                     },
                 )
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                // Properties / Info
-                BottomSheetAction(
-                    icon = Icons.Outlined.Info,
-                    label = stringResource(R.string.browser_properties),
-                    onClick = {
-                        showMoreSheet = false
-                        val firstFile = state.selectedItems.firstOrNull() ?: return@BottomSheetAction
-                        infoText = viewModel.getItemDetails(firstFile)
-                        showInfoSheet = true
-                    },
-                )
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                // Details (same as properties for now)
                 BottomSheetAction(
                     icon = Icons.Outlined.Info,
                     label = stringResource(R.string.browser_details),
                     onClick = {
                         showMoreSheet = false
-                        val firstFile = state.selectedItems.firstOrNull() ?: return@BottomSheetAction
-                        infoText = viewModel.getItemDetails(firstFile)
+                        val first = state.selectedItems.firstOrNull() ?: return@BottomSheetAction
+                        viewModel.loadItemDetails(first)
                         showInfoSheet = true
                     },
                 )
-
-                Spacer(modifier = Modifier.height(32.dp))
             }
         }
     }
@@ -400,287 +503,123 @@ fun FileBrowserScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 32.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.browser_properties),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-                Text(
-                    text = infoText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    lineHeight = 22.sp,
-                )
-                Spacer(modifier = Modifier.height(32.dp))
+                if (detailRows.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
+                } else {
+                    detailRows.forEach { row ->
+                        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                            Text(
+                                text = row.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = row.value,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
+                }
             }
         }
     }
 
     // ===== SCAFFOLD =====
 
+    val rootStorageLabel = stringResource(R.string.home_internal_storage)
+    val tc = AppThemeManager.currentThemeColors.value
+    val barContainer = if (tc.coloredHeader) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+    val barContent = if (tc.coloredHeader) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            if (state.isMultiSelectMode) {
-                // ===== SELECTION MODE TOP BAR (ES style) =====
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = "${state.selectedItems.size}/${displayItems.size}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    },
-                    navigationIcon = {
-                        // Hidden in selection mode (back handled by BackHandler)
-                        Box(modifier = Modifier.size(48.dp))
-                    },
-                    actions = {
-                        // Select All
-                        IconButton(onClick = { viewModel.selectAll() }) {
-                            Icon(
-                                Icons.Outlined.SelectAll,
-                                contentDescription = stringResource(R.string.action_select_all),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                        // Select Interval
-                        IconButton(
-                            onClick = { viewModel.enterIntervalMode() },
-                            enabled = state.selectedItems.size >= 1,
-                        ) {
-                            Icon(
-                                Icons.Outlined.SwapHoriz,
-                                contentDescription = stringResource(R.string.cd_select_interval),
-                                tint = if (state.isIntervalMode)
-                                    Color.Yellow
-                                else
-                                    MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                        // Cancel
-                        IconButton(onClick = { viewModel.exitMultiSelect() }) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.action_cancel),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                    ),
+            when {
+                state.isMultiSelectMode -> SelectionTopBar(
+                    selectedCount = state.selectedItems.size,
+                    totalCount = displayItems.size,
+                    isRangeMode = state.isIntervalMode,
+                    onSelectAll = { viewModel.selectAll() },
+                    onRange = { viewModel.enterIntervalMode() },
+                    onClose = { viewModel.exitMultiSelect() },
                 )
-            } else if (isSearchActive) {
-                // ===== SEARCH MODE =====
-                TopAppBar(
-                    title = {
-                        TextField(
-                            value = searchTextInput,
-                            onValueChange = { searchTextInput = it },
-                            placeholder = {
-                                Text(
-                                    stringResource(R.string.browser_search_in, viewModel.getCurrentFolderName()),
-                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f),
-                                )
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = { keyboardController?.hide() }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(searchFocusRequester),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onPrimary,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onPrimary,
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                cursorColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        )
+                isSearchActive -> SearchTopBar(
+                    query = searchTextInput,
+                    onQueryChange = { searchTextInput = it },
+                    folderName = viewModel.getCurrentFolderName(rootStorageLabel),
+                    focusRequester = searchFocusRequester,
+                    onClose = {
+                        isSearchActive = false
+                        searchTextInput = ""
+                        viewModel.setSearchQuery("")
+                        keyboardController?.hide()
                     },
-                    navigationIcon = {
-                        IconButton(onClick = {
-                            isSearchActive = false
-                            searchTextInput = ""
-                            viewModel.setSearchQuery("")
-                            keyboardController?.hide()
-                        }) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.cd_close_search),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
+                    onClear = {
+                        searchTextInput = ""
+                        viewModel.setSearchQuery("")
                     },
-                    actions = {
-                        if (searchTextInput.isNotEmpty()) {
-                            IconButton(onClick = {
-                                searchTextInput = ""
-                                viewModel.setSearchQuery("")
-                            }) {
-                                Icon(
-                                    Icons.Filled.Clear,
-                                    contentDescription = stringResource(R.string.cd_clear),
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                    ),
                 )
-            } else {
-                // ===== NORMAL MODE: breadcrumb =====
-                TopAppBar(
-                    title = {
-                        val segments = viewModel.getBreadcrumbSegments()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            segments.forEachIndexed { index, (name, path) ->
-                                if (index > 0) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
-                                    )
-                                }
-                                TextButton(
-                                    onClick = {
-                                        if (path != state.currentPath) {
-                                            viewModel.navigateTo(path)
-                                        }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
-                                ) {
-                                    Text(
-                                        text = name,
-                                        color = if (index == segments.lastIndex)
-                                            MaterialTheme.colorScheme.onPrimary
-                                        else
-                                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-                                        style = if (index == segments.lastIndex)
-                                            MaterialTheme.typography.titleSmall
-                                        else
-                                            MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
+                else -> BreadcrumbTopBar(
+                    viewModel = viewModel,
+                    state = state,
+                    container = barContainer,
+                    content = barContent,
+                    onOpenDrawer = onOpenDrawer,
+                    onSearch = { isSearchActive = true },
+                    onSort = { showSortMenu = true },
+                    onToggleView = { viewModel.toggleViewMode() },
+                    onOrganise = {
+                        showOverflowMenu = false
+                        navController.navigate("${Routes.FOLDER_ORGANISER}?path=${Uri.encode(state.currentPath)}")
                     },
-                    navigationIcon = {
-                        IconButton(onClick = onOpenDrawer) {
-                            Icon(
-                                Icons.Filled.Menu,
-                                contentDescription = stringResource(R.string.cd_menu),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
+                    showOverflowMenu = showOverflowMenu,
+                    setShowOverflowMenu = { showOverflowMenu = it },
+                    showSortMenu = showSortMenu,
+                    setShowSortMenu = { showSortMenu = it },
+                    currentSort = state.sortType,
+                    onSortSelected = {
+                        viewModel.setSortType(it)
+                        showSortMenu = false
                     },
-                    actions = {
-                        IconButton(onClick = { isSearchActive = true }) {
-                            Icon(
-                                Icons.Outlined.Search,
-                                contentDescription = stringResource(R.string.cd_search),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                        IconButton(onClick = { showSortMenu = true }) {
-                            Icon(
-                                Icons.Outlined.Sort,
-                                contentDescription = stringResource(R.string.browser_sort_by),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                        // View toggle button
-                        IconButton(onClick = { viewModel.toggleViewMode() }) {
-                            Icon(
-                                if (state.viewMode == ViewMode.GRID) Icons.Outlined.ViewList else Icons.Outlined.GridView,
-                                contentDescription = stringResource(R.string.browser_view_mode),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                        Box {
-                            IconButton(onClick = { showOverflowMenu = true }) {
-                                Icon(
-                                    Icons.Filled.MoreVert,
-                                    contentDescription = stringResource(R.string.browser_more_options),
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.browser_organise)) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        navController.navigate("${Routes.FOLDER_ORGANISER}?path=${Uri.encode(state.currentPath)}")
-                                    },
-                                )
-                            }
-                        }
-                        // Sort dropdown menu
-                        DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false },
-                        ) {
-                            SortType.entries.forEach { sort ->
-                                DropdownMenuItem(
-                                    text = { Text(sort.label) },
-                                    onClick = {
-                                        viewModel.setSortType(sort)
-                                        showSortMenu = false
-                                    },
-                                    trailingIcon = {
-                                        if (state.sortType == sort) {
-                                            Text("✓", color = MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                        actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
                 )
             }
         },
         floatingActionButton = {
             if (!state.isMultiSelectMode && !isSearchActive) {
                 if (state.hasClipboard) {
-                    // Paste FAB (appears when clipboard has items)
-                    FloatingActionButton(
-                        onClick = { viewModel.pasteClipboard({}) },
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                    ) {
-                        Icon(Icons.Filled.ContentPaste, stringResource(R.string.browser_paste), tint = MaterialTheme.colorScheme.onTertiary)
-                    }
+                    ExtendedFloatingActionButton(
+                        onClick = { viewModel.pasteClipboard() },
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        icon = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+                        text = {
+                            Text(
+                                if (state.clipboardMode == ClipboardMode.CUT)
+                                    stringResource(R.string.browser_paste_move_here)
+                                else
+                                    stringResource(R.string.browser_paste_copy_here)
+                            )
+                        },
+                    )
                 } else {
                     FloatingActionButton(
                         onClick = { showCreateFolderDialog = true },
-                        containerColor = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ) {
                         Icon(
                             Icons.Outlined.CreateNewFolder,
-                            stringResource(R.string.browser_new_folder),
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            contentDescription = stringResource(R.string.browser_new_folder),
                         )
                     }
                 }
@@ -688,7 +627,6 @@ fun FileBrowserScreen(
         },
         bottomBar = {
             if (state.isMultiSelectMode) {
-                // ===== BOTTOM ACTION BAR (ES 2014 style, 56dp) =====
                 BottomActionBar(
                     onCopy = { viewModel.copySelected() },
                     onCut = { viewModel.cutSelected() },
@@ -697,6 +635,7 @@ fun FileBrowserScreen(
                         val firstPath = state.selectedItems.firstOrNull() ?: return@BottomActionBar
                         renamePath = firstPath
                         renameInput = java.io.File(firstPath).name
+                        renameError = null
                         showRenameDialog = true
                     },
                     onMore = { showMoreSheet = true },
@@ -712,35 +651,32 @@ fun FileBrowserScreen(
                     .padding(paddingValues),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = state.error ?: stringResource(R.string.browser_error),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    TextButton(onClick = { viewModel.navigateTo(state.currentPath) }) {
-                        Text(stringResource(R.string.browser_retry))
-                    }
-                }
+                EmptyStateView(
+                    icon = Icons.Outlined.Info,
+                    title = stringResource(R.string.browser_error),
+                    subtitle = state.error,
+                    actionLabel = stringResource(R.string.browser_retry),
+                    onAction = { viewModel.navigateTo(state.currentPath) },
+                )
             }
         } else {
             if (state.viewMode == ViewMode.GRID) {
                 LazyVerticalGrid(
+                    state = gridScrollState,
                     columns = GridCells.Adaptive(minSize = 100.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (state.isLoading) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(24.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CircularProgressIndicator(
@@ -755,11 +691,9 @@ fun FileBrowserScreen(
                     if (!state.isLoading && displayItems.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             EmptyStateView(
-                                icon = if (state.searchQuery.isNotEmpty())
-                                    Icons.Outlined.Search
-                                else
-                                    Icons.Outlined.Folder,
-                                title = if (state.searchQuery.isNotEmpty()) stringResource(R.string.browser_no_matches_found) else stringResource(R.string.browser_folder_empty),
+                                icon = if (state.searchQuery.isNotEmpty()) Icons.Outlined.Search else Icons.Outlined.Folder,
+                                title = if (state.searchQuery.isNotEmpty()) stringResource(R.string.browser_no_matches_found)
+                                        else stringResource(R.string.browser_folder_empty),
                                 subtitle = if (state.searchQuery.isNotEmpty()) stringResource(R.string.browser_try_different_search) else null,
                             )
                         }
@@ -777,19 +711,17 @@ fun FileBrowserScreen(
                                     viewModel.navigateTo(item.path)
                                 } else {
                                     navController.navigate(
-                                        "${Routes.FILE_DETAIL_VIEWER}?url=${android.net.Uri.encode(item.path)}&category=file"
+                                        "${Routes.FILE_DETAIL_VIEWER}?url=${Uri.encode(item.path)}&category=file"
                                     )
                                 }
                             },
-                            onLongClick = {
-                                viewModel.toggleSelection(item.path)
-                            },
+                            onLongClick = { viewModel.toggleSelection(item.path) },
                         )
                     }
                 }
             } else {
                 LazyColumn(
-                    state = scrollState,
+                    state = listScrollState,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
@@ -799,7 +731,7 @@ fun FileBrowserScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(24.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CircularProgressIndicator(
@@ -814,11 +746,9 @@ fun FileBrowserScreen(
                     if (!state.isLoading && displayItems.isEmpty()) {
                         item {
                             EmptyStateView(
-                                icon = if (state.searchQuery.isNotEmpty())
-                                    Icons.Outlined.Search
-                                else
-                                    Icons.Outlined.Folder,
-                                title = if (state.searchQuery.isNotEmpty()) stringResource(R.string.browser_no_matches_found) else stringResource(R.string.browser_folder_empty),
+                                icon = if (state.searchQuery.isNotEmpty()) Icons.Outlined.Search else Icons.Outlined.Folder,
+                                title = if (state.searchQuery.isNotEmpty()) stringResource(R.string.browser_no_matches_found)
+                                        else stringResource(R.string.browser_folder_empty),
                                 subtitle = if (state.searchQuery.isNotEmpty()) stringResource(R.string.browser_try_different_search) else null,
                             )
                         }
@@ -838,19 +768,17 @@ fun FileBrowserScreen(
                                     viewModel.navigateTo(item.path)
                                 } else {
                                     navController.navigate(
-                                        "${Routes.FILE_DETAIL_VIEWER}?url=${android.net.Uri.encode(item.path)}&category=file"
+                                        "${Routes.FILE_DETAIL_VIEWER}?url=${Uri.encode(item.path)}&category=file"
                                     )
                                 }
                             },
-                            onLongClick = {
-                                viewModel.toggleSelection(item.path)
-                            },
+                            onLongClick = { viewModel.toggleSelection(item.path) },
                         )
-                        if (AppThemeManager.currentThemeColors.value.showDividers) {
+                        if (tc.showDividers) {
                             HorizontalDivider(
-                                modifier = Modifier.padding(start = 56.dp),
+                                modifier = Modifier.padding(start = 64.dp),
                                 thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                             )
                         }
                     }
@@ -860,7 +788,274 @@ fun FileBrowserScreen(
     }
 }
 
-// ===== BOTTOM ACTION BAR (ES 2014) =====
+// ===== SHARE (all selected files — FM-108) =====
+
+private fun shareSelectedFiles(context: android.content.Context, state: ExplorerState) {
+    val files = state.selectedItems.map { java.io.File(it) }.filter { it.exists() }
+    if (files.isEmpty()) return
+    val uris = ArrayList<android.net.Uri>(files.size)
+    files.forEach { file ->
+        runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        }.getOrNull()?.let { uris.add(it) }
+    }
+    if (uris.isEmpty()) return
+    val title = context.getString(R.string.browser_share)
+    val intent = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).apply {
+            type = "*/*"
+            putExtra(Intent.EXTRA_STREAM, uris.first())
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+    context.startActivity(Intent.createChooser(intent, title))
+}
+
+// ===== SELECTION TOP BAR =====
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(
+    selectedCount: Int,
+    totalCount: Int,
+    isRangeMode: Boolean,
+    onSelectAll: () -> Unit,
+    onRange: () -> Unit,
+    onClose: () -> Unit,
+) {
+    TopAppBar(
+        title = {
+            Text(
+                text = stringResource(R.string.browser_selected_count, selectedCount),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_cancel))
+            }
+        },
+        actions = {
+            IconButton(onClick = onSelectAll) {
+                Icon(
+                    Icons.Outlined.SelectAll,
+                    contentDescription = stringResource(R.string.action_select_all),
+                )
+            }
+            IconButton(onClick = onRange, enabled = selectedCount >= 1) {
+                Icon(
+                    Icons.Outlined.SwapHoriz,
+                    contentDescription = stringResource(R.string.cd_select_range),
+                    tint = if (isRangeMode) MaterialTheme.colorScheme.tertiary
+                           else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    )
+}
+
+// ===== SEARCH TOP BAR =====
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    folderName: String,
+    focusRequester: FocusRequester,
+    onClose: () -> Unit,
+    onClear: () -> Unit,
+) {
+    TopAppBar(
+        title = {
+            TextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = {
+                    Text(
+                        stringResource(R.string.browser_search_in, folderName),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    cursorColor = MaterialTheme.colorScheme.primary,
+                ),
+                textStyle = MaterialTheme.typography.bodyLarge,
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onClose) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.cd_close_search),
+                )
+            }
+        },
+        actions = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = onClear) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_clear))
+                }
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+    )
+}
+
+// ===== BREADCRUMB TOP BAR =====
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BreadcrumbTopBar(
+    viewModel: FileExplorerViewModel,
+    state: ExplorerState,
+    container: Color,
+    content: Color,
+    onOpenDrawer: () -> Unit,
+    onSearch: () -> Unit,
+    onSort: () -> Unit,
+    onToggleView: () -> Unit,
+    onOrganise: () -> Unit,
+    showOverflowMenu: Boolean,
+    setShowOverflowMenu: (Boolean) -> Unit,
+    showSortMenu: Boolean,
+    setShowSortMenu: (Boolean) -> Unit,
+    currentSort: SortType,
+    onSortSelected: (SortType) -> Unit,
+) {
+    val rootLabel = stringResource(R.string.home_internal_storage)
+    val sdLabel = stringResource(R.string.home_sd_card)
+    TopAppBar(
+        title = {
+            val segments = viewModel.getBreadcrumbSegments(rootLabel, sdLabel)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                segments.forEachIndexed { index, (name, path) ->
+                    if (index > 0) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = content.copy(alpha = 0.5f),
+                        )
+                    }
+                    TextButton(
+                        onClick = { if (path != state.currentPath) viewModel.navigateTo(path) },
+                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = name,
+                            color = if (index == segments.lastIndex) content else content.copy(alpha = 0.65f),
+                            style = if (index == segments.lastIndex) MaterialTheme.typography.titleSmall
+                                    else MaterialTheme.typography.bodySmall,
+                            fontWeight = if (index == segments.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        },
+        navigationIcon = {
+            IconButton(onClick = onOpenDrawer) {
+                Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.cd_menu), tint = content)
+            }
+        },
+        actions = {
+            IconButton(onClick = onSearch) {
+                Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.cd_search), tint = content)
+            }
+            IconButton(onClick = onSort) {
+                Icon(Icons.Outlined.Sort, contentDescription = stringResource(R.string.browser_sort_by), tint = content)
+            }
+            IconButton(onClick = onToggleView) {
+                Icon(
+                    if (state.viewMode == ViewMode.GRID) Icons.Outlined.ViewList else Icons.Outlined.GridView,
+                    contentDescription = stringResource(R.string.cd_toggle_layout),
+                    tint = content,
+                )
+            }
+            Box {
+                IconButton(onClick = { setShowOverflowMenu(true) }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.browser_more_options), tint = content)
+                }
+                DropdownMenu(
+                    expanded = showOverflowMenu,
+                    onDismissRequest = { setShowOverflowMenu(false) },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.browser_organize)) },
+                        onClick = onOrganise,
+                    )
+                }
+            }
+            SortDropdownMenu(
+                expanded = showSortMenu,
+                onDismiss = { setShowSortMenu(false) },
+                currentSort = currentSort,
+                onSortSelected = onSortSelected,
+            )
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = container,
+            titleContentColor = content,
+            navigationIconContentColor = content,
+            actionIconContentColor = content,
+        ),
+    )
+}
+
+/** Sort menu with real checked states (screen-reader friendly — FM-205). */
+@Composable
+fun SortDropdownMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    currentSort: SortType,
+    onSortSelected: (SortType) -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        SortType.entries.forEach { sort ->
+            DropdownMenuItem(
+                text = { Text(sortTypeLabel(sort)) },
+                onClick = { onSortSelected(sort) },
+                trailingIcon = {
+                    if (currentSort == sort) {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                },
+            )
+        }
+    }
+}
+
+// ===== BOTTOM ACTION BAR =====
 
 @Composable
 private fun BottomActionBar(
@@ -871,16 +1066,12 @@ private fun BottomActionBar(
     onMore: () -> Unit,
     canRename: Boolean,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 8.dp,
-        tonalElevation = 0.dp,
-    ) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = 4.dp),
+                .padding(vertical = 6.dp)
+                .navigationBarsPadding(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -934,9 +1125,7 @@ private fun BottomActionBtn(
         modifier = modifier
             .height(56.dp)
             .clip(CircleShape)
-            .combinedClickable(
-                onClick = { if (enabled) onClick() },
-            ),
+            .combinedClickable(onClick = { if (enabled) onClick() }),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -968,16 +1157,16 @@ private fun BottomSheetAction(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraSmall)
+            .clip(MaterialTheme.shapes.small)
             .combinedClickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 8.dp),
+            .padding(vertical = 14.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = label,
+            contentDescription = null,
             modifier = Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.width(16.dp))
         Text(
@@ -988,7 +1177,7 @@ private fun BottomSheetAction(
     }
 }
 
-// ===== GRID FILE ITEM (ES / MiXplorer style) =====
+// ===== GRID FILE ITEM =====
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1000,73 +1189,65 @@ private fun FileGridItem(
     onLongClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val tc = remember(item.isDirectory) { AppThemeManager.currentThemeColors.value }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .clip(RoundedCornerShape((tc.itemCornerRadius + 4).dp))
             .background(
                 when {
-                    isSelected -> MaterialTheme.colorScheme.primaryContainer
-                    else -> MaterialTheme.colorScheme.surface
+                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    else -> Color.Transparent
                 }
             )
-            .padding(4.dp),
+            .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(AppThemeManager.currentThemeColors.value.itemCornerRadius.dp))
-                .background(MaterialTheme.colorScheme.surfaceDim),
+                .clip(RoundedCornerShape(tc.itemCornerRadius.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
             if (item.isDirectory) {
-                // Folder icon
                 Icon(
                     imageVector = Icons.Outlined.Folder,
                     contentDescription = null,
-                    tint = AppThemeManager.currentThemeColors.value.folderIconColor ?: FolderColor,
-                    modifier = Modifier.size(AppThemeManager.currentThemeColors.value.folderGridIconSize.dp),
+                    tint = tc.folderIconColor ?: FolderColor,
+                    modifier = Modifier.size(tc.folderGridIconSize.dp),
                 )
             } else {
-                // File thumbnail
                 FileThumbnailCompose(
                     model = item.path,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(AppThemeManager.currentThemeColors.value.itemCornerRadius.dp)),
+                        .clip(RoundedCornerShape(tc.itemCornerRadius.dp)),
                 )
             }
 
-            // Selection checkbox overlay
             if (isMultiSelectMode) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(4.dp)
-                ) {
+                Box(modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
                     Icon(
                         if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                        contentDescription = null,
+                        contentDescription = if (isSelected) stringResource(R.string.cd_selected)
+                                             else stringResource(R.string.cd_not_selected),
                         tint = if (isSelected) MaterialTheme.colorScheme.primary
-                               else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.size(20.dp),
+                               else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // File name
         Text(
             text = item.name,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
@@ -1074,17 +1255,15 @@ private fun FileGridItem(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // Size or item count
         Text(
             text = if (item.isDirectory) {
                 stringResource(R.string.browser_items_count, item.childCount)
             } else {
-                Formatter.formatShortFileSize(context, item.size)
+                formatBytes(item.size)
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            fontSize = 10.sp,
         )
     }
 }
@@ -1102,78 +1281,64 @@ private fun FileListItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val icon = getFileIcon(item)
-    val iconColor = getFileIconColor(item)
     val tc = AppThemeManager.currentThemeColors.value
     val folderColor = tc.folderIconColor ?: FolderColor
+    val icon = getFileIcon(item)
+    val iconColor = getFileIconColor(item)
 
     val itemBg = when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer
+        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         isIntervalMode -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
-        tc.highlightItems -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> Color.Transparent
     }
 
     val itemModifier = Modifier
         .fillMaxWidth()
         .height(tc.listItemHeight.dp)
-        .combinedClickable(
-            onClick = onClick,
-            onLongClick = onLongClick,
-        )
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick)
         .then(
             if (tc.itemLayoutStyle == ItemLayoutStyle.CARD) {
                 Modifier
-                    .padding(horizontal = tc.listHorizontalPadding.dp, vertical = 2.dp)
+                    .padding(horizontal = tc.listHorizontalPadding.dp, vertical = 3.dp)
                     .clip(RoundedCornerShape(tc.itemCornerRadius.dp))
                     .background(
-                        if (itemBg == Color.Transparent) MaterialTheme.colorScheme.surface
+                        if (itemBg == Color.Transparent) MaterialTheme.colorScheme.surfaceContainerLow
                         else itemBg,
                         RoundedCornerShape(tc.itemCornerRadius.dp),
                     )
             } else {
                 Modifier
                     .background(itemBg)
-                    .padding(horizontal = if (tc.itemLayoutStyle == ItemLayoutStyle.COMPACT) 6.dp else 8.dp, vertical = 2.dp)
+                    .padding(horizontal = if (tc.itemLayoutStyle == ItemLayoutStyle.COMPACT) 8.dp else 12.dp, vertical = 2.dp)
             }
         )
 
-    Row(
-        modifier = itemModifier,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(modifier = itemModifier, verticalAlignment = Alignment.CenterVertically) {
         if (isMultiSelectMode) {
-            if (isSelected) {
-                Icon(
-                    Icons.Filled.CheckCircle,
-                    contentDescription = stringResource(R.string.cd_selected),
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            } else {
-                Icon(
-                    Icons.Filled.RadioButtonUnchecked,
-                    contentDescription = stringResource(R.string.cd_not_selected),
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = if (isSelected) stringResource(R.string.cd_selected)
+                                     else stringResource(R.string.cd_not_selected),
+                modifier = Modifier.size(24.dp),
+                tint = if (isSelected) MaterialTheme.colorScheme.primary
+                       else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
         }
 
-        // Thumbnail: image/video/apk get real thumbnails, others get Material icons
-        val filePath = item.path
         val ext = item.name.substringAfterLast('.', "").lowercase()
-        if (!item.isDirectory && (ext in listOf("jpg", "jpeg", "png", "gif", "webp", "bmp") || ext in listOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "flv") || ext == "apk")) {
+        val hasThumb = !item.isDirectory &&
+                (ext in com.yourfiles.manager.utils.IMAGE_EXTENSIONS ||
+                 ext in com.yourfiles.manager.utils.VIDEO_EXTENSIONS || ext == "apk")
+        if (hasThumb) {
             Box(
                 modifier = Modifier
                     .size(tc.thumbnailSize.dp)
-                    .clip(RoundedCornerShape((tc.itemCornerRadius * 0.6f).toInt().dp.coerceAtLeast(2.dp))),
+                    .clip(RoundedCornerShape((tc.itemCornerRadius * 0.6f).toInt().dp.coerceAtLeast(4.dp))),
                 contentAlignment = Alignment.Center,
             ) {
                 FileThumbnailCompose(
-                    model = filePath,
+                    model = item.path,
                     modifier = Modifier.size(tc.thumbnailSize.dp),
                 )
             }
@@ -1186,7 +1351,7 @@ private fun FileListItem(
             )
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(14.dp))
 
         Text(
             text = item.name,
@@ -1197,54 +1362,46 @@ private fun FileListItem(
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        val tcMeta = AppThemeManager.currentThemeColors.value
         Column(
             horizontalAlignment = Alignment.End,
-            modifier = Modifier.padding(end = 8.dp),
+            modifier = Modifier.padding(start = 8.dp, end = 4.dp),
         ) {
-            if (tcMeta.showSizeInList) {
+            if (tc.showSizeInList) {
                 Text(
                     text = if (item.isDirectory) {
                         stringResource(R.string.browser_items_count, item.childCount)
                     } else {
-                        Formatter.formatShortFileSize(context, item.size)
+                        formatBytes(item.size)
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
             val dateStr = dateFormatter(item.lastModified)
-            if (tcMeta.showDateInList && dateStr.isNotEmpty()) {
+            if (tc.showDateInList && dateStr.isNotEmpty()) {
                 Text(
                     text = dateStr,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    fontSize = 10.sp,
                 )
             }
         }
     }
 }
 
-// ===== ICON HELPERS =====
+// ===== ICON HELPERS (single source of truth via FileUtil sets) =====
 
 private fun getFileIcon(item: FileItem): ImageVector {
     return if (item.isDirectory) {
         Icons.Outlined.Folder
     } else {
-        val name = item.name.lowercase()
+        val ext = item.name.substringAfterLast('.', "").lowercase()
         when {
-            name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png") ||
-            name.endsWith(".gif") || name.endsWith(".webp") || name.endsWith(".bmp") ->
-                Icons.Outlined.Image
-            name.endsWith(".mp4") || name.endsWith(".mkv") || name.endsWith(".avi") ||
-            name.endsWith(".mov") || name.endsWith(".3gp") || name.endsWith(".flv") ->
-                Icons.Outlined.Movie
-            name.endsWith(".mp3") || name.endsWith(".wav") || name.endsWith(".flac") ||
-            name.endsWith(".aac") || name.endsWith(".ogg") ->
-                Icons.Outlined.MusicNote
+            ext in com.yourfiles.manager.utils.IMAGE_EXTENSIONS -> Icons.Outlined.Image
+            ext in com.yourfiles.manager.utils.VIDEO_EXTENSIONS -> Icons.Outlined.Movie
+            ext in com.yourfiles.manager.utils.AUDIO_EXTENSIONS -> Icons.Outlined.MusicNote
             else -> Icons.AutoMirrored.Outlined.InsertDriveFile
         }
     }
@@ -1254,9 +1411,7 @@ private fun getFileIconColor(item: FileItem): Color {
     return if (item.isDirectory) {
         FolderColor
     } else {
-        val name = item.name.lowercase()
-        val dotIndex = name.lastIndexOf('.')
-        val extension = if (dotIndex >= 0) name.substring(dotIndex) else ""
-        categoryColorForExtension(extension)
+        val ext = item.name.substringAfterLast('.', "")
+        categoryColorForExtension(".$ext")
     }
 }

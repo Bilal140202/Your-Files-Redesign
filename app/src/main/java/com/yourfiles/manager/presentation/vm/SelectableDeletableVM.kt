@@ -8,11 +8,22 @@ import com.yourfiles.manager.data.repository.LocalFilesRepoImpl
 import com.yourfiles.manager.domain.interactors.FileUseCases
 import com.yourfiles.manager.utils.SavedMemoryTracker
 import com.yourfiles.manager.utils.TrashManager
+import com.yourfiles.manager.utils.TrashResult
+import com.yourfiles.manager.utils.toLocalFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/**
+ * Shared select-and-delete workflow used by every flat/grid manager screen.
+ *
+ * Contract with screens:
+ *  - observe [showUndoSnackbar] / [lastTrashedEntries] and render an undo
+ *    snackbar (previously 4 of 5 screens silently dropped undo — FM-109);
+ *  - observe [lastDeleteResult] to surface per-item failures;
+ *  - set [allFileIds] to enable select-all.
+ */
 open class SelectableDeletableVM : ViewModel() {
 
     val fileUseCases = FileUseCases(LocalFilesRepoImpl(App.instance.db.localFilesDao()))
@@ -23,6 +34,7 @@ open class SelectableDeletableVM : ViewModel() {
     val isDeleting = mutableStateOf(false)
     val showUndoSnackbar = mutableStateOf(false)
     val lastTrashedEntries = mutableStateOf<Map<String, String>>(emptyMap())
+    val lastDeleteResult = mutableStateOf<TrashResult?>(null)
 
     /** All current file IDs — subclasses should set this after loading. */
     protected var allFileIds = emptySet<String>()
@@ -46,26 +58,32 @@ open class SelectableDeletableVM : ViewModel() {
 
     open fun confirmDeleteFiles() {
         viewModelScope.launch(Dispatchers.IO) {
-            val totalBytes = pendingDeleteFiles.sumOf { File(it).length() }
+            // Bytes are counted only for files that actually move to trash —
+            // failed moves must never be counted as "saved" (FM-005).
             withContext(Dispatchers.Main) { isDeleting.value = true }
 
-            // Move to trash instead of permanent delete
-            val trashedEntries = TrashManager.moveToTrash(pendingDeleteFiles)
+            val result = TrashManager.moveToTrash(pendingDeleteFiles)
 
-            launch {
-                fileUseCases.deleteFiles(pendingDeleteFiles.toList())
-            }.join()
-            SavedMemoryTracker.addSavedBytes(totalBytes)
+            // Only remove index rows for files that actually moved (FM-004).
+            if (result.moved.isNotEmpty()) {
+                fileUseCases.deleteFiles(result.moved.keys.toList())
+            }
+            val savedBytes = result.moved.keys.sumOf { path ->
+                val trashed = File(result.moved[path] ?: "")
+                TrashManager.sizeOf(trashed)
+            }
+            SavedMemoryTracker.addSavedBytes(savedBytes)
+
             withContext(Dispatchers.Main) {
-                selectedFiles.value -= pendingDeleteFiles
+                lastDeleteResult.value = result
+                selectedFiles.value -= result.moved.keys
                 pendingDeleteFiles = emptySet()
                 showDeleteDialog.value = false
                 selectedModeOn.value = false
                 isDeleting.value = false
 
-                // Show undo snackbar
-                if (trashedEntries.isNotEmpty()) {
-                    lastTrashedEntries.value = trashedEntries
+                if (result.moved.isNotEmpty()) {
+                    lastTrashedEntries.value = result.moved
                     showUndoSnackbar.value = true
                 }
             }
@@ -77,8 +95,20 @@ open class SelectableDeletableVM : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val entries = lastTrashedEntries.value
             TrashManager.undoTrash(entries)
-            lastTrashedEntries.value = emptyMap()
+            // Re-index restored files so index-driven lists show them again.
+            entries.keys.forEach { path ->
+                val f = File(path)
+                if (f.exists()) {
+                    runCatching { fileUseCases.insertFile(f.toLocalFile(md5 = null)) }
+                }
+            }
+            withContext(Dispatchers.Main) { lastTrashedEntries.value = emptyMap() }
         }
+    }
+
+    fun dismissUndo() {
+        showUndoSnackbar.value = false
+        lastTrashedEntries.value = emptyMap()
     }
 
     fun cancelDelete() {

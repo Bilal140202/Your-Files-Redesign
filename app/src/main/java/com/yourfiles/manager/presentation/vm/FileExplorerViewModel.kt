@@ -2,14 +2,20 @@ package com.yourfiles.manager.presentation.vm
 
 import android.app.Application
 import android.os.Environment
-import android.util.Log
 import androidx.collection.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.yourfiles.manager.data.repository.LocalFilesRepoImpl
+import com.yourfiles.manager.domain.interactors.FileUseCases
 import com.yourfiles.manager.domain.model.FileItem
+import com.yourfiles.manager.utils.FileOperations
 import com.yourfiles.manager.utils.TrashManager
+import com.yourfiles.manager.utils.formatBytes
+import com.yourfiles.manager.utils.partialMd5
+import com.yourfiles.manager.utils.toLocalFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -22,16 +28,35 @@ import java.util.Locale
 /** Clipboard state for Copy/Cut operations. */
 enum class ClipboardMode { COPY, CUT }
 
-/** Sorting options for file browser (ES File Explorer / MiXplorer style). */
-enum class SortType(val key: String, val label: String) {
-    NAME_ASC("name_asc", "Name (A→Z)"),
-    NAME_DESC("name_desc", "Name (Z→A)"),
-    SIZE_ASC("size_asc", "Size (small first)"),
-    SIZE_DESC("size_desc", "Size (large first)"),
-    DATE_ASC("date_asc", "Date (oldest first)"),
-    DATE_DESC("date_desc", "Date (newest first)"),
-    TYPE_ASC("type_asc", "Type (A→Z)"),
-    TYPE_DESC("type_desc", "Type (Z→A)"),
+/** What to do when pasting onto existing names. */
+enum class PasteConflict { ASK, SKIP, REPLACE, RENAME }
+
+/**
+ * One-shot UI events for operations (snackbars, dialogs). Consumed by the
+ * browser screen and never re-delivered on rotation.
+ */
+sealed class ExplorerEvent {
+    data class PasteDone(val result: FileOperations.BatchResult) : ExplorerEvent()
+    data class DeleteDone(val result: TrashManager.TrashResult, val undoEntries: Map<String, String>) : ExplorerEvent()
+    data class RenameDone(val success: Boolean, val error: String? = null) : ExplorerEvent()
+    data class CreateFolderDone(val success: Boolean, val error: String? = null) : ExplorerEvent()
+    data class PasteConflict(val colliding: List<String>) : ExplorerEvent()
+    data class DetailsLoaded(
+        val name: String, val path: String, val size: String, val modified: String,
+        val type: String, val contents: Int,
+    ) : ExplorerEvent()
+}
+
+/** Sorting options for the file browser. Labels are resolved from resources. */
+enum class SortType(val key: String) {
+    NAME_ASC("name_asc"),
+    NAME_DESC("name_desc"),
+    SIZE_ASC("size_asc"),
+    SIZE_DESC("size_desc"),
+    DATE_ASC("date_asc"),
+    DATE_DESC("date_desc"),
+    TYPE_ASC("type_asc"),
+    TYPE_DESC("type_desc"),
     ;
     companion object {
         val DEFAULT = NAME_ASC
@@ -39,7 +64,7 @@ enum class SortType(val key: String, val label: String) {
     }
 }
 
-/** View mode for file list (ES File Explorer / MiXplorer style). */
+/** View mode for file list. */
 enum class ViewMode { LIST, GRID }
 
 data class ExplorerState(
@@ -50,7 +75,7 @@ data class ExplorerState(
     val error: String? = null,
     val selectedItems: Set<String> = emptySet(),
     val isMultiSelectMode: Boolean = false,
-    // Select interval state
+    // Select range state
     val intervalAnchor: String? = null,   // first item path for range selection
     val isIntervalMode: Boolean = false,
     // Clipboard state
@@ -66,7 +91,6 @@ data class ExplorerState(
             var result = if (searchQuery.isEmpty()) items else items.filter {
                 it.name.contains(searchQuery, ignoreCase = true)
             }
-            // Sort: folders always first, then apply sortType
             val folders = result.filter { it.isDirectory }.sortedWith(sortComparator(sortType))
             val files = result.filter { !it.isDirectory }.sortedWith(sortComparator(sortType))
             result = folders + files
@@ -97,23 +121,39 @@ class FileExplorerViewModel(
     private val _state = MutableStateFlow(ExplorerState())
     val state: StateFlow<ExplorerState> = _state
 
+    private val _events = MutableStateFlow<ExplorerEvent?>(null)
+    val events: StateFlow<ExplorerEvent?> = _events
+
+    private val fileUseCases = FileUseCases(
+        LocalFilesRepoImpl(com.yourfiles.manager.app.App.instance.db.localFilesDao())
+    )
+
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
     private val rootPath = Environment.getExternalStorageDirectory().absolutePath
 
     /** LRU cache for folder contents — holds up to 20 folders. */
     private val folderCache = LruCache<String, List<FileItem>>(20)
 
+    /** Tracks the in-flight folder load so a slower stale load can never
+     *  overwrite a newer navigation (FM-104). */
+    private var loadJob: Job? = null
+    private var childCountJob: Job? = null
+
     companion object {
         private const val KEY_CURRENT_PATH = "current_path"
+        private const val PREFS_NAME = "yourfiles_settings"
+        private const val KEY_SORT = "browser_sort"
+        private const val KEY_VIEW = "browser_view"
     }
 
     init {
+        val prefs = getApplication<Application>().getSharedPreferences(PREFS_NAME, 0)
+        val savedSort = SortType.fromKey(prefs.getString(KEY_SORT, null) ?: "")
+        val savedView = if (prefs.getBoolean(KEY_VIEW, false)) ViewMode.GRID else ViewMode.LIST
+        _state.value = _state.value.copy(sortType = savedSort, viewMode = savedView)
+
         val savedPath = savedStateHandle.get<String>(KEY_CURRENT_PATH)
-        val startPath = savedPath ?: rootPath
-        navigateTo(startPath, saveState = false)
-        if (savedPath != null) {
-            savedStateHandle[KEY_CURRENT_PATH] = savedPath
-        }
+        navigateTo(savedPath ?: rootPath, saveState = false)
     }
 
     fun initWithNavPath(navPath: String?) {
@@ -123,12 +163,18 @@ class FileExplorerViewModel(
         }
     }
 
+    /** Consume a one-shot event. */
+    fun consumeEvent() {
+        _events.value = null
+    }
+
     /**
      * Navigate to a folder. Clears old items immediately (no flash),
-     * loads from cache or filesystem.
+     * cancels any stale load, loads from cache or filesystem.
      */
     fun navigateTo(path: String, saveState: Boolean = true) {
-        // BUG 3 FIX: Clear items IMMEDIATELY so old content doesn't flash
+        loadJob?.cancel()
+        childCountJob?.cancel()
         _state.value = _state.value.copy(
             currentPath = path,
             items = emptyList(),   // clear immediately — no content flash
@@ -144,44 +190,42 @@ class FileExplorerViewModel(
             savedStateHandle[KEY_CURRENT_PATH] = path
         }
 
-        // BUG 2 FIX: Check cache FIRST — instant return
         val cached = folderCache.get(path)
         if (cached != null) {
-            Log.d("FileExplorer", "Cache hit: $path (${cached.size} items)")
             _state.value = _state.value.copy(
                 isLoading = false,
                 items = cached,
             )
-            // Update child counts in background (may have stale counts)
             updateChildCountsAsync(path, cached)
             return
         }
 
-        // Load from filesystem
-        viewModelScope.launch(Dispatchers.IO) {
+        loadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val items = loadFolderFast(path)
                 folderCache.put(path, items)
-                Log.d("FileExplorer", "Listed ${items.size} items in $path")
+                if (currentPathIfFresh(path) == null) return@launch
                 _state.value = _state.value.copy(
                     isLoading = false,
                     items = items,
                 )
-                // Count children async after list is shown
                 updateChildCountsAsync(path, items)
             } catch (e: Exception) {
-                Log.e("FileExplorer", "Error listing $path", e)
+                if (currentPathIfFresh(path) == null) return@launch
                 _state.value = _state.value.copy(
                     isLoading = false,
-                    error = e.message
+                    error = e.message ?: "Cannot read this folder"
                 )
             }
         }
     }
 
+    /** Returns the current path only if it still equals [path]; null otherwise. */
+    private fun currentPathIfFresh(path: String): String? =
+        _state.value.currentPath.takeIf { it == path }
+
     /**
      * Load folder contents WITHOUT counting children (instant).
-     * Only lists top-level entries and their metadata.
      */
     private fun loadFolderFast(path: String): List<FileItem> {
         val dir = File(path)
@@ -193,16 +237,18 @@ class FileExplorerViewModel(
 
         return entries
             .filter { !it.name.startsWith(".") }
-            .map { FileItem.fromFile(it) }  // childCount = 0, no blocking I/O
+            .map { FileItem.fromFile(it) }
             .sortedWith(compareByDescending<FileItem> { it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
     /**
-     * Count children for directories in the background and update state.
-     * This runs AFTER the list is already visible to the user.
+     * Count children for directories in the background and update BOTH the
+     * live state and the cached entry, so cache hits stop showing "0 items"
+     * and re-counting forever (FM-105).
      */
     private fun updateChildCountsAsync(path: String, items: List<FileItem>) {
-        viewModelScope.launch(Dispatchers.IO) {
+        childCountJob?.cancel()
+        childCountJob = viewModelScope.launch(Dispatchers.IO) {
             val dirItems = items.filter { it.isDirectory }
             val updates = mutableMapOf<String, Int>()
             for (item in dirItems) {
@@ -213,8 +259,8 @@ class FileExplorerViewModel(
             }
             if (updates.isEmpty()) return@launch
 
-            // Update state with new child counts
             withContext(Dispatchers.Main) {
+                // Update the live list
                 val currentItems = _state.value.items.toMutableList()
                 var changed = false
                 for (i in currentItems.indices) {
@@ -226,6 +272,8 @@ class FileExplorerViewModel(
                 }
                 if (changed) {
                     _state.value = _state.value.copy(items = currentItems)
+                    // Keep the cache in sync so cache hits render correct counts.
+                    folderCache.put(path, currentItems)
                 }
             }
         }
@@ -237,11 +285,20 @@ class FileExplorerViewModel(
 
     fun setSortType(sortType: SortType) {
         _state.value = _state.value.copy(sortType = sortType)
+        persistBrowserPrefs()
     }
 
     fun toggleViewMode() {
         val current = _state.value.viewMode
         _state.value = _state.value.copy(viewMode = if (current == ViewMode.LIST) ViewMode.GRID else ViewMode.LIST)
+        persistBrowserPrefs()
+    }
+
+    private fun persistBrowserPrefs() {
+        getApplication<Application>().getSharedPreferences(PREFS_NAME, 0).edit()
+            .putString(KEY_SORT, _state.value.sortType.key)
+            .putBoolean(KEY_VIEW, _state.value.viewMode == ViewMode.GRID)
+            .apply()
     }
 
     /**
@@ -253,10 +310,6 @@ class FileExplorerViewModel(
         val current = _state.value.currentPath
         if (current.isEmpty()) return true
         if (current == rootPath) return true
-        // Check if parent is /storage or / — means we're at a storage mount point root (e.g. SD card)
-        // Do NOT check parent == rootPath here — that incorrectly returns true for any
-        // direct child of internal storage (e.g. /storage/emulated/0/DCIM), causing
-        // back press to pop to home instead of navigating up.
         val parent = File(current).parentFile?.absolutePath ?: return true
         return parent == "/storage" || parent == "/"
     }
@@ -274,7 +327,7 @@ class FileExplorerViewModel(
     fun toggleSelection(path: String) {
         val current = _state.value
         if (current.isIntervalMode && current.intervalAnchor != null) {
-            selectRange(current.intervalAnchor, path)
+            selectRange(current.intervalAnchor!!, path)
             _state.value = _state.value.copy(
                 intervalAnchor = null,
                 isIntervalMode = false,
@@ -302,16 +355,22 @@ class FileExplorerViewModel(
     }
 
     fun enterIntervalMode() {
-        _state.value = _state.value.copy(
-            isIntervalMode = true,
-            intervalAnchor = _state.value.selectedItems.firstOrNull(),
+        val current = _state.value
+        // Anchor on the FIRST selected item in *display* order — a Set has no
+        // reliable order, so derive it from the visible list (FM-115).
+        val anchor = current.displayItems.firstOrNull { it.path in current.selectedItems }?.path
+            ?: current.displayItems.firstOrNull()?.path
+        _state.value = current.copy(
+            isIntervalMode = anchor != null,
+            intervalAnchor = anchor,
         )
     }
 
     private fun selectRange(fromPath: String, toPath: String) {
         val displayPaths = _state.value.displayItems.map { it.path }
-        val fromIdx = displayPaths.indexOf(fromPath).coerceAtLeast(0)
-        val toIdx = displayPaths.indexOf(toPath).coerceAtLeast(0)
+        val fromIdx = displayPaths.indexOf(fromPath)
+        val toIdx = displayPaths.indexOf(toPath)
+        if (fromIdx < 0 || toIdx < 0) return
         val start = minOf(fromIdx, toIdx)
         val end = maxOf(fromIdx, toIdx)
         val rangePaths = displayPaths.subList(start, end + 1).toSet()
@@ -348,38 +407,58 @@ class FileExplorerViewModel(
         exitMultiSelect()
     }
 
-    fun pasteClipboard(onComplete: () -> Unit) {
+    /**
+     * Paste the clipboard into the current folder.
+     * When names collide the caller is asked for a policy first
+     * ([ExplorerEvent.PasteConflict]); see [pasteClipboardWith].
+     */
+    fun pasteClipboard() {
         val clipboard = _state.value
         if (clipboard.clipboardPaths.isEmpty() || clipboard.clipboardMode == null) return
+        val targetDir = File(clipboard.currentPath)
+        val colliding = FileOperations.collidingNames(clipboard.clipboardPaths, targetDir)
+        if (colliding.isNotEmpty()) {
+            _events.value = ExplorerEvent.PasteConflict(colliding)
+            return
+        }
+        pasteClipboardWith(PasteConflict.RENAME)
+    }
+
+    /**
+     * Paste with an explicit conflict policy. Cut sources are deleted only
+     * after every item has been copied completely — a failure can never
+     * destroy the originals (FM-001, FM-002).
+     */
+    fun pasteClipboardWith(conflict: PasteConflict, onComplete: () -> Unit = {}) {
+        val clipboard = _state.value
+        if (clipboard.clipboardPaths.isEmpty() || clipboard.clipboardMode == null) return
+        val isCut = clipboard.clipboardMode == ClipboardMode.CUT
+        val paths = clipboard.clipboardPaths.toList()
+        val targetDir = File(clipboard.currentPath)
 
         viewModelScope.launch(Dispatchers.IO) {
-            val destDir = File(_state.value.currentPath)
-            try {
-                clipboard.clipboardPaths.forEach { srcPath ->
-                    val src = File(srcPath)
-                    if (!src.exists()) return@forEach
-                    val dest = File(destDir, src.name)
-                    if (!dest.exists()) {
-                        src.copyTo(dest, overwrite = false)
-                    }
-                    if (clipboard.clipboardMode == ClipboardMode.CUT) {
-                        if (src.isDirectory) src.deleteRecursively()
-                        else src.delete()
-                    }
-                }
-                if (clipboard.clipboardMode == ClipboardMode.CUT) {
-                    _state.value = _state.value.copy(
-                        clipboardPaths = emptyList(),
-                        clipboardMode = null,
-                    )
-                }
-                // Invalidate cache for destination and source folders
-                folderCache.remove(_state.value.currentPath)
-                clipboard.clipboardPaths.forEach { p -> File(p).parent?.let { folderCache.remove(it) } }
-                navigateTo(_state.value.currentPath)
+            val policy = when (conflict) {
+                PasteConflict.SKIP -> FileOperations.Conflict.SKIP
+                PasteConflict.REPLACE -> FileOperations.Conflict.REPLACE
+                else -> FileOperations.Conflict.RENAME
+            }
+            val result = if (isCut) {
+                FileOperations.move(paths, targetDir, policy)
+            } else {
+                FileOperations.copy(paths, targetDir, policy)
+            }
+            // Invalidate caches for destination and source folders
+            folderCache.remove(targetDir.absolutePath)
+            paths.forEach { p -> File(p).parent?.let { folderCache.remove(it) } }
+            // Cut only clears the clipboard when the move fully succeeded;
+            // otherwise the user can retry elsewhere.
+            if (isCut && result.isFullSuccess) {
+                _state.value = _state.value.copy(clipboardPaths = emptyList(), clipboardMode = null)
+            }
+            _events.value = ExplorerEvent.PasteDone(result)
+            withContext(Dispatchers.Main) {
+                navigateTo(targetDir.absolutePath)
                 onComplete()
-            } catch (e: Exception) {
-                Log.e("FileExplorer", "Paste error", e)
             }
         }
     }
@@ -393,65 +472,155 @@ class FileExplorerViewModel(
 
     // ===== DELETE =====
 
+    /**
+     * Move the selection to Trash via the shared pipeline. Room rows are
+     * removed in the same pass so index-driven screens stay consistent
+     * (FM-004); failures are reported (FM-003); undo is offered (FM-109).
+     */
     fun deleteSelected(onComplete: () -> Unit) {
         val pathsToDelete = _state.value.selectedItems.toSet()
         viewModelScope.launch(Dispatchers.IO) {
-            // Move to recycle bin instead of permanent delete
-            TrashManager.moveToTrash(pathsToDelete)
-            // Invalidate cache
+            val result = TrashManager.moveToTrash(pathsToDelete)
+            if (result.moved.isNotEmpty()) {
+                fileUseCases.deleteFiles(result.moved.keys.toList())
+            }
             folderCache.remove(_state.value.currentPath)
             pathsToDelete.forEach { p -> File(p).parent?.let { folderCache.remove(it) } }
-            navigateTo(_state.value.currentPath)
-            onComplete()
+            _events.value = ExplorerEvent.DeleteDone(result, result.moved)
+            withContext(Dispatchers.Main) {
+                navigateTo(_state.value.currentPath)
+                onComplete()
+            }
+        }
+    }
+
+    /** Undo a delete: move trashed items back and restore their index rows. */
+    fun undoDelete(entries: Map<String, String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            TrashManager.undoTrash(entries)
+            // Re-index the restored paths so they show up again in
+            // index-driven screens.
+            entries.keys.forEach { path ->
+                val f = File(path)
+                if (f.exists()) {
+                    fileUseCases.insertFile(f.toLocalFile(md5 = f.partialMd5()))
+                }
+            }
+            folderCache.evictAll()
         }
     }
 
     // ===== RENAME =====
 
     fun renameItem(oldPath: String, newName: String, onComplete: () -> Unit) {
+        val oldFile = File(oldPath)
+        val validationError = validateName(newName, oldFile.parentFile, oldFile.name)
+        if (validationError != null) {
+            _events.value = ExplorerEvent.RenameDone(false, validationError)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val oldFile = File(oldPath)
-                if (!oldFile.exists()) {
-                    Log.e("FileExplorer", "Rename: file not found $oldPath")
-                    return@launch
-                }
-                val newFile = File(oldFile.parentFile, newName)
-                if (oldFile.renameTo(newFile)) {
-                    folderCache.remove(_state.value.currentPath)
+            val newFile = File(oldFile.parentFile, newName)
+            val ok = oldFile.renameTo(newFile)
+            if (ok) {
+                folderCache.remove(_state.value.currentPath)
+                _events.value = ExplorerEvent.RenameDone(true)
+                withContext(Dispatchers.Main) {
                     navigateTo(_state.value.currentPath)
                     onComplete()
-                } else {
-                    Log.e("FileExplorer", "Rename failed: $oldPath -> $newName")
                 }
-            } catch (e: Exception) {
-                Log.e("FileExplorer", "Rename error", e)
+            } else {
+                _events.value = ExplorerEvent.RenameDone(false, "Rename failed")
             }
         }
     }
 
-    // ===== FILE OPERATIONS =====
+    // ===== CREATE FOLDER =====
 
     fun createFolder(folderName: String) {
+        val validationError = validateName(folderName, File(_state.value.currentPath), null)
+        if (validationError != null) {
+            _events.value = ExplorerEvent.CreateFolderDone(false, validationError)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val dir = File(_state.value.currentPath, folderName)
-            if (dir.mkdirs()) {
+            val ok = dir.mkdirs()
+            if (ok) {
                 folderCache.remove(_state.value.currentPath)
-                navigateTo(_state.value.currentPath)
+                _events.value = ExplorerEvent.CreateFolderDone(true)
+                withContext(Dispatchers.Main) { navigateTo(_state.value.currentPath) }
+            } else {
+                _events.value = ExplorerEvent.CreateFolderDone(false, "Could not create folder")
             }
         }
     }
 
-    fun getBreadcrumbSegments(): List<Pair<String, String>> {
+    /**
+     * Shared name validation: illegal characters, trailing dots/space,
+     * and (when [existingName] != the candidate) name collisions.
+     * Returns a user-facing error message or null when valid.
+     */
+    private fun validateName(name: String, parent: File?, existingName: String?): String? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return "Name cannot be empty"
+        if (trimmed == "." || trimmed == "..") return "This name is not allowed"
+        if (trimmed.contains('/') || trimmed.contains('\\')) return "Names cannot contain / or \\"
+        if (trimmed.endsWith(".") || trimmed.endsWith(" ")) return "Name cannot end with a dot or space"
+        val parentDir = parent ?: return "Folder unavailable"
+        if (trimmed != existingName && File(parentDir, trimmed).exists()) {
+            return "An item with this name already exists"
+        }
+        return null
+    }
+
+    // ===== DETAILS =====
+
+    /**
+     * Load item details off the main thread and deliver them as an event
+     * (FM-106: the old version ran listFiles() on the UI thread).
+     */
+    fun loadItemDetails(path: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val file = File(path)
+            if (!file.exists()) {
+                _events.value = ExplorerEvent.DetailsLoaded(
+                    name = file.name, path = path, size = "—",
+                    modified = "—", type = "—", contents = 0,
+                )
+                return@launch
+            }
+            val sizeText = if (file.isDirectory) {
+                val count = file.listFiles()?.size ?: 0
+                "$count items"
+            } else formatBytes(file.length())
+            _events.value = ExplorerEvent.DetailsLoaded(
+                name = file.name,
+                path = file.absolutePath,
+                size = sizeText,
+                modified = dateFormat.format(Date(file.lastModified())),
+                type = if (file.isDirectory) "Folder" else file.extension.uppercase().ifEmpty { "File" },
+                contents = if (file.isDirectory) file.listFiles()?.size ?: 0 else 0,
+            )
+        }
+    }
+
+    // ===== BREADCRUMBS =====
+
+    /** Human name of the current folder; [fallback] for the storage root. */
+    fun getCurrentFolderName(fallback: String): String {
+        val path = _state.value.currentPath
+        if (path == rootPath || path.isEmpty()) return fallback
+        return File(path).name.ifEmpty { fallback }
+    }
+
+    fun getBreadcrumbSegments(rootLabel: String, sdCardLabel: String): List<Pair<String, String>> {
         val fullPath = _state.value.currentPath
         val segments = mutableListOf<Pair<String, String>>()
 
-        // Determine if we're browsing SD card
         val isSdCard = fullPath.isNotEmpty() && !fullPath.startsWith(rootPath)
 
-        // Walk up the path to find the storage root
         val effectiveRoot = if (isSdCard) {
-            // For SD card, the root is the mount point (e.g. /storage/76E3-1ADF)
             var p = fullPath
             while (p.isNotEmpty() && p != "/" && p != "/storage") {
                 val parent = File(p).parentFile?.absolutePath ?: break
@@ -463,13 +632,8 @@ class FileExplorerViewModel(
             rootPath
         }
 
-        val rootLabel = if (isSdCard) {
-            "SD Card"
-        } else {
-            "Internal Storage"
-        }
+        val rootLabelText = if (isSdCard) sdCardLabel else rootLabel
 
-        // Build path segments from root
         val parts = mutableListOf<String>()
         var current = fullPath
         while (current.isNotEmpty() && current != effectiveRoot && current != "/") {
@@ -479,7 +643,7 @@ class FileExplorerViewModel(
             current = parent.absolutePath
         }
 
-        segments.add(rootLabel to effectiveRoot)
+        segments.add(rootLabelText to effectiveRoot)
         var buildPath = effectiveRoot
         for (part in parts) {
             buildPath = File(buildPath, part).absolutePath
@@ -488,35 +652,12 @@ class FileExplorerViewModel(
         return segments
     }
 
-    fun getCurrentFolderName(): String {
-        val path = _state.value.currentPath
-        if (path == rootPath || path.isEmpty()) return "Internal Storage"
-        val name = File(path).name
-        return name.ifEmpty { "Internal Storage" }
-    }
-
-    fun getItemDetails(path: String): String {
-        val file = File(path)
-        if (!file.exists()) return "File not found"
-        val sb = StringBuilder()
-        sb.append("Name: ${file.name}\n")
-        sb.append("Path: ${file.absolutePath}\n")
-        sb.append("Size: ${android.text.format.Formatter.formatFileSize(getApplication(), file.length())}\n")
-        sb.append("Modified: ${dateFormat.format(Date(file.lastModified()))}\n")
-        sb.append("Type: ${if (file.isDirectory) "Folder" else file.extension.uppercase() + " file"}")
-        if (file.isDirectory) {
-            val children = file.listFiles()
-            sb.append("\nContents: ${children?.size ?: 0} items")
-        }
-        return sb.toString()
-    }
-
     fun formatDate(timestamp: Long): String {
         if (timestamp == 0L) return ""
         return dateFormat.format(Date(timestamp))
     }
 
-    /** Clear the folder cache (e.g. after file operations). */
+    /** Invalidate all cached folders (after external changes). */
     fun clearCache() {
         folderCache.evictAll()
     }

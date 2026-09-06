@@ -162,16 +162,38 @@ fun isFileCode(path: String): Boolean {
         "xml","md","txt","log","ini","cfg","properties","htm")
 }
 
-fun isVideo(path: String): Boolean {
-    val extension = path.substringAfterLast('.', "").lowercase()
-    return extension in listOf("mp4", "mkv", "webm", "avi", "mov")
-}
+// ─────────────────────────────────────────────────────────────────────────
+// Single source of truth: extension → file kind. Every UI feature must use
+// these sets (previously three divergent copies lived in the codebase).
+// ─────────────────────────────────────────────────────────────────────────
+val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif")
+val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "3gp", "flv", "m4v", "ts")
+val AUDIO_EXTENSIONS = setOf("mp3", "wav", "flac", "aac", "ogg", "m4a", "opus", "wma", "amr")
+val ARCHIVE_EXTENSIONS = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz")
 
-fun isImage(path: String): Boolean {
-    val extension = path.substringAfterLast('.', "").lowercase()
-    return extension in listOf("jpg", "jpeg", "png", "gif", "bmp", "webp")
-}
+fun File.extensionLower(): String = extension.lowercase()
 
-fun isApk(path: String): Boolean {
-    return path.substringAfterLast('.', "").lowercase() == "apk"
+fun isVideo(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS
+
+fun isImage(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
+
+fun isAudioFile(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in AUDIO_EXTENSIONS
+
+fun isArchiveFile(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in ARCHIVE_EXTENSIONS
+
+fun isApk(path: String): Boolean = path.substringAfterLast('.', "").lowercase() == "apk"
+
+/** Human-readable byte size: B → KB → MB → GB → TB, one decimal, no trailing ".0". */
+fun formatBytes(bytes: Long): String {
+    if (bytes < 0) return "—"
+    if (bytes < 1024) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var unitIndex = -1
+    do {
+        value /= 1024.0
+        unitIndex++
+    } while (value >= 1024.0 && unitIndex < units.size - 1)
+    val formatted = if (value >= 100) "%.0f" else "%.1f"
+    return "${formatted.format(value)} ${units[unitIndex]}"
 }

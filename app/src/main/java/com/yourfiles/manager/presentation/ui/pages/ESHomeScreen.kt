@@ -3,9 +3,10 @@ package com.yourfiles.manager.presentation.ui.pages
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
-import android.text.format.Formatter
 import android.util.Log
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,11 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
-import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,18 +42,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,13 +74,16 @@ import com.yourfiles.manager.app.uim3.theme.CATEGORY_COLORS
 import com.yourfiles.manager.app.uim3.theme.CATEGORY_ICONS
 import com.yourfiles.manager.presentation.vm.CategoryType
 import com.yourfiles.manager.presentation.vm.StorageCategory
+import com.yourfiles.manager.utils.formatBytes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Data classes
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** Storage volume info for home screen cards. */
-private data class VolumeInfo(
+data class VolumeInfo(
     val name: String,
     val path: String,
     val totalBytes: Long,
@@ -98,14 +106,10 @@ private data class ToolItem(
 )
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Storage detection
+// Storage detection (runs on IO — StatFs is disk I/O, FM-106)
 // ═══════════════════════════════════════════════════════════════════════════
 
-/**
- * Detect all mounted storage volumes using StorageManager API.
- * Returns a list of [VolumeInfo] — primary first, then removable.
- */
-private fun getVolumeInfos(context: android.content.Context): List<VolumeInfo> {
+fun getVolumeInfos(context: android.content.Context): List<VolumeInfo> {
     val volumes = mutableListOf<VolumeInfo>()
     val storageManager = context.getSystemService<StorageManager>() ?: return volumes
 
@@ -142,18 +146,18 @@ private fun getVolumeInfos(context: android.content.Context): List<VolumeInfo> {
             )
         )
     }
-
     return volumes
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Main Home Screen — ES Explorer style
+// Home screen — the soft-premium identity moment
 // ═══════════════════════════════════════════════════════════════════════════
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ESHomeScreen(
     onNavigateToExplorer: (path: String) -> Unit,
+    onSearchFiles: () -> Unit,
     onNavigateToRoute: (route: String) -> Unit,
     onOpenDrawer: () -> Unit,
 ) {
@@ -166,99 +170,54 @@ fun ESHomeScreen(
         CategoryItem(stringResource(R.string.category_images), CATEGORY_ICONS[StorageCategory.IMAGES]!!, CATEGORY_COLORS[StorageCategory.IMAGES]!!, CategoryType.IMAGES),
         CategoryItem(stringResource(R.string.category_videos), CATEGORY_ICONS[StorageCategory.VIDEOS]!!, CATEGORY_COLORS[StorageCategory.VIDEOS]!!, CategoryType.VIDEOS),
         CategoryItem(stringResource(R.string.category_documents), CATEGORY_ICONS[StorageCategory.DOCUMENTS]!!, CATEGORY_COLORS[StorageCategory.DOCUMENTS]!!, CategoryType.DOCUMENTS),
-        CategoryItem(stringResource(R.string.category_music), CATEGORY_ICONS[StorageCategory.AUDIO]!!, CATEGORY_COLORS[StorageCategory.AUDIO]!!, CategoryType.AUDIO),
+        CategoryItem(stringResource(R.string.category_audio), CATEGORY_ICONS[StorageCategory.AUDIO]!!, CATEGORY_COLORS[StorageCategory.AUDIO]!!, CategoryType.AUDIO),
         CategoryItem(stringResource(R.string.category_apks), CATEGORY_ICONS[StorageCategory.APK]!!, CATEGORY_COLORS[StorageCategory.APK]!!, CategoryType.APK),
     )
 
-    // ES Explorer-style tools (only real, functional tools)
     val tools = listOf(
-        ToolItem(stringResource(R.string.home_tool_cleaner), Icons.Outlined.CleaningServices, Routes.FLAT_DUPLICATES_FILE_MANAGER),
+        ToolItem(stringResource(R.string.home_tool_duplicates), Icons.Outlined.CleaningServices, Routes.FLAT_DUPLICATES_FILE_MANAGER),
         ToolItem(stringResource(R.string.home_tool_analyzer), Icons.Outlined.Analytics, Routes.ANALYZER),
         ToolItem(stringResource(R.string.home_tool_optimise), Icons.Outlined.PhotoSizeSelectLarge, Routes.OPTIMISE_IMAGES),
         ToolItem(stringResource(R.string.home_tool_recycle_bin), Icons.Outlined.DeleteOutline, Routes.TRASH),
     )
 
-    // Detect all storage volumes
-    val volumes = remember { getVolumeInfos(context) }
+    // Volumes load off the main thread; recomputed when the screen re-enters.
+    var volumes by remember { mutableStateOf<List<VolumeInfo>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        volumes = withContext(Dispatchers.IO) { getVolumeInfos(context) }
+    }
     val internalVol = volumes.firstOrNull { !it.isRemovable }
     val sdVol = volumes.firstOrNull { it.isRemovable }
 
+    val barContainer = if (useColoredHeader) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+    val barContent = if (useColoredHeader) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
-                    // ES Explorer style: embedded search bar in header
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(36.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (useColoredHeader)
-                            Color.White.copy(alpha = 0.2f)
-                        else
-                            MaterialTheme.colorScheme.surfaceVariant,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clickable { onNavigateToExplorer(primaryPath) },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Start,
-                        ) {
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Icon(
-                                imageVector = Icons.Outlined.Home,
-                                contentDescription = null,
-                                tint = if (useColoredHeader)
-                                    Color.White.copy(alpha = 0.9f)
-                                else
-                                    MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.drawer_home),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (useColoredHeader)
-                                    Color.White.copy(alpha = 0.9f)
-                                else
-                                    MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 14.sp,
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = barContent,
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
                         Icon(
                             imageVector = Icons.Filled.Menu,
                             contentDescription = stringResource(R.string.cd_menu),
+                            tint = barContent,
                         )
                     }
                 },
-                actions = {
-                    IconButton(onClick = { onNavigateToExplorer(primaryPath) }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = stringResource(R.string.cd_search),
-                        )
-                    }
-                },
-                colors = if (useColoredHeader) {
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        titleContentColor = Color.White,
-                        navigationIconContentColor = Color.White,
-                        actionIconContentColor = Color.White,
-                    )
-                } else {
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                        actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-                    )
-                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = barContainer,
+                    titleContentColor = barContent,
+                    navigationIconContentColor = barContent,
+                    actionIconContentColor = barContent,
+                ),
             )
         }
     ) { paddingValues ->
@@ -268,23 +227,49 @@ fun ESHomeScreen(
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
         ) {
-            // ═══════════════════════════════════════════════════════════════
-            // §1 — STORAGE CARDS with circular progress (ES Explorer style)
-            // ═══════════════════════════════════════════════════════════════
+            // ── Search entry — looks like search, goes to search (FM-122) ──
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SpacingHome.screenPadding, vertical = 8.dp)
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .clickable(onClick = onSearchFiles),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(26.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.home_search_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // ── Storage cards ────────────────────────────────────────────
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = SpacingHome.screenPadding, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (internalVol != null) {
                     StorageCardCircular(
                         volume = internalVol,
                         modifier = Modifier.weight(1f),
-                        progressColor = if (internalVol.usedPercent > 85)
-                            MaterialTheme.colorScheme.error
-                        else
-                            MaterialTheme.colorScheme.primary,
                         onClick = { onNavigateToExplorer(internalVol.path) },
                     )
                 }
@@ -292,97 +277,52 @@ fun ESHomeScreen(
                     StorageCardCircular(
                         volume = sdVol,
                         modifier = Modifier.weight(1f),
-                        progressColor = MaterialTheme.colorScheme.secondary,
                         onClick = { onNavigateToExplorer(sdVol.path) },
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // ═══════════════════════════════════════════════════════════════
-            // §2 — CATEGORIES (ES Explorer: colored icon buttons in a row)
-            // ═══════════════════════════════════════════════════════════════
+            // ── Categories ───────────────────────────────────────────────
+            SectionHeader(stringResource(R.string.drawer_section_categories_res))
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = themeColors.cardElevation.dp
-                ),
+                    .padding(horizontal = SpacingHome.screenPadding),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = themeColors.cardElevation.dp),
+                shape = MaterialTheme.shapes.large,
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 16.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     categories.forEach { cat ->
-                        Column(
-                            modifier = Modifier
-                                .width(56.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    onNavigateToRoute("${Routes.MEDIA_STORE_CATEGORY}/${cat.categoryType.key}")
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            // Colored circle background for icon
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .background(
-                                        color = cat.color.copy(alpha = 0.15f),
-                                        shape = CircleShape,
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = cat.icon,
-                                    contentDescription = cat.label,
-                                    tint = cat.color,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = cat.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        CategoryButton(
+                            label = cat.label,
+                            icon = cat.icon,
+                            color = cat.color,
+                            onClick = { onNavigateToRoute("${Routes.MEDIA_STORE_CATEGORY}/${cat.categoryType.key}") },
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // ═══════════════════════════════════════════════════════════════
-            // §3 — TOOLS GRID (ES Explorer: 2 rows × 5 cols, white cards)
-            // ═══════════════════════════════════════════════════════════════
+            // ── Tools ────────────────────────────────────────────────────
+            SectionHeader(stringResource(R.string.drawer_section_tools_res))
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = themeColors.cardElevation.dp
-                ),
+                    .padding(horizontal = SpacingHome.screenPadding),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = themeColors.cardElevation.dp),
+                shape = MaterialTheme.shapes.large,
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                        .padding(vertical = 12.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     tools.forEach { tool ->
@@ -390,147 +330,229 @@ fun ESHomeScreen(
                             label = tool.label,
                             icon = tool.icon,
                             onClick = { onNavigateToRoute(tool.route) },
-                            tintColor = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
+/** Local spacing for the home screen. */
+private object SpacingHome {
+    val screenPadding = 16.dp
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(horizontal = SpacingHome.screenPadding + 4.dp)
+            .padding(top = 16.dp, bottom = 8.dp),
+    )
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
-// Storage Card with CIRCULAR progress (ES Explorer style)
+// Storage card with animated circular progress
 // ═══════════════════════════════════════════════════════════════════════════
 
 @Composable
 private fun StorageCardCircular(
     volume: VolumeInfo,
     modifier: Modifier = Modifier,
-    progressColor: Color,
     onClick: () -> Unit,
 ) {
-    val context = LocalContext.current
     val usedBytes = volume.totalBytes - volume.freeBytes
+    val progressColor = if (volume.usedPercent > 85) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary
+
+    // The app's single signature effect: the ring sweeps in once (600ms).
+    // Respect reduced motion (animator scale disabled) by skipping animation.
+    val context = LocalContext.current
+    val reduceMotion = remember {
+        android.provider.Settings.Global.getFloat(
+            context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        ) == 0f
+    }
+    var targetProgress by remember(volume.path) { mutableStateOf(if (reduceMotion) volume.usedPercent / 100f else 0f) }
+    LaunchedEffect(volume.usedPercent) {
+        if (!reduceMotion) {
+            targetProgress = volume.usedPercent / 100f
+        }
+    }
+    val animated by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
+        label = "storageRing",
+    )
 
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = AppThemeManager.currentThemeColors.value.cardElevation.dp
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = AppThemeManager.currentThemeColors.value.cardElevation.dp),
+        shape = MaterialTheme.shapes.large,
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Circular progress indicator
             Box(
                 modifier = Modifier.size(64.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(
-                    modifier = Modifier.size(64.dp),
-                ) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.size(64.dp)) {
                     val strokeWidth = 6.dp.toPx()
                     val diameter = size.minDimension - strokeWidth
                     val topLeft = Offset(strokeWidth / 2, strokeWidth / 2)
-
-                    // Background circle
                     drawCircle(
                         color = progressColor.copy(alpha = 0.15f),
                         radius = diameter / 2,
                         center = topLeft + Offset(diameter / 2, diameter / 2),
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
                     )
-                    // Progress arc
-                    val sweep = (volume.usedPercent / 100f) * 360f
                     drawArc(
                         color = progressColor,
                         startAngle = -90f,
-                        sweepAngle = sweep,
+                        sweepAngle = 360f * animated,
                         useCenter = false,
                         topLeft = topLeft,
                         size = Size(diameter, diameter),
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
                     )
                 }
-                // Percentage text in center
                 Text(
                     text = "${volume.usedPercent}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
-            // Storage name
-            Text(
-                text = volume.name,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            // Used / Total
-            Text(
-                text = stringResource(
-                    R.string.home_free_of,
-                    Formatter.formatShortFileSize(context, usedBytes),
-                    Formatter.formatShortFileSize(context, volume.totalBytes)
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 10.sp,
-                maxLines = 1,
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = volume.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                // Honest copy: what is shown is USED (FM-102)
+                Text(
+                    text = stringResource(
+                        R.string.home_used_of,
+                        formatBytes(usedBytes),
+                        formatBytes(volume.totalBytes),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.home_free_remaining, formatBytes(volume.freeBytes)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (volume.usedPercent > 85) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Tool Icon (ES Explorer: icon + label, compact)
+// Category + tool buttons — full 48dp+ targets (FM-205)
 // ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+private fun CategoryButton(
+    label: String,
+    icon: ImageVector,
+    color: Color,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
+            .semantics { contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .background(color = color.copy(alpha = 0.16f), shape = CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 @Composable
 private fun ToolIcon(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
-    tintColor: Color,
 ) {
     Column(
         modifier = Modifier
-            .width(56.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .width(72.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp)
+            .semantics { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tintColor,
-            modifier = Modifier.size(24.dp),
-        )
-        Spacer(modifier = Modifier.height(2.dp))
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 10.sp,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

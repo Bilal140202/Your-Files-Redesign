@@ -17,6 +17,18 @@ import org.json.JSONObject
 data class TrashInfo(val fileCount: Int, val totalSize: Long)
 
 /**
+ * Result of a move-to-trash batch. Failures are always reported — the UI
+ * must never pretend a delete succeeded when it did not (FM-003).
+ */
+data class TrashResult(
+    val moved: Map<String, String> = emptyMap(),
+    val failed: Map<String, String> = emptyMap(),
+) {
+    val isFullSuccess: Boolean get() = failed.isEmpty()
+    val hasPartialFailure: Boolean get() = moved.isNotEmpty() && failed.isNotEmpty()
+}
+
+/**
  * Singleton utility for safely moving deleted files to a trash folder instead of
  * permanently deleting them. Files are stored under the app's external files directory
  * so they survive across app restarts but are cleaned up when the app is uninstalled.
@@ -31,9 +43,6 @@ object TrashManager {
     private const val TRASH_RETENTION_DAYS = 30L
     private const val PREFS_NAME = "trash_records"
     private const val KEY_RECORDS = "records"
-
-    /** In-memory mapping of originalPath -> trashPath for the most recent trash operation. */
-    private val lastTrashedEntries = mutableMapOf<String, String>()
 
     private val _trashInfo = MutableStateFlow(TrashInfo(fileCount = 0, totalSize = 0L))
 
@@ -54,7 +63,7 @@ object TrashManager {
      */
     private fun saveRecords(context: Context, records: Map<String, TrashRecord>) {
         val arr = JSONArray()
-        for ((trashPath, record) in records) {
+        for ((_, record) in records) {
             val obj = JSONObject()
             obj.put("originalPath", record.originalPath)
             obj.put("trashPath", record.trashPath)
@@ -108,14 +117,26 @@ object TrashManager {
     }
 
     /**
-     * Refreshes the [_trashInfo] state flow with current trash contents.
+     * Refreshes the [_trashInfo] state flow with current trash contents
+     * (directory sizes included via recursive walk).
      */
     private fun refreshTrashInfo() {
         val context = App.instance
         val files = getTrashFiles(context)
         val count = files.size
-        val size = files.sumOf { it.length() }
+        val size = files.sumOf { sizeOf(it) }
         _trashInfo.value = TrashInfo(fileCount = count, totalSize = size)
+    }
+
+    /** Recursive size of a file or directory. */
+    fun sizeOf(file: File): Long {
+        if (!file.exists()) return 0L
+        if (file.isFile) return file.length()
+        return try {
+            file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } catch (_: Exception) {
+            0L
+        }
     }
 
     // ────────────────────────────────────────────────────────────────────────────
@@ -123,47 +144,81 @@ object TrashManager {
     // ────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Move files to trash. Original paths are persisted so restore works across restarts.
+     * Move files to trash. Original paths are persisted so restore works across
+     * restarts. Cross-volume items (e.g. SD card → internal trash) fall back to
+     * copy-then-delete; items that cannot be moved are returned in
+     * [TrashResult.failed] so the caller can tell the user.
      *
-     * @param filePaths Set of absolute file paths to move to trash.
-     * @return Map of original path -> trash path for successfully moved entries.
+     * Must run on Dispatchers.IO.
      */
-    suspend fun moveToTrash(filePaths: Set<String>): Map<String, String> {
+    suspend fun moveToTrash(filePaths: Set<String>): TrashResult {
         val context = App.instance
-        val trashDir = getTrashDir(context) ?: return emptyMap()
+        val trashDir = getTrashDir(context)
+            ?: return TrashResult(failed = filePaths.associateWith { "Trash folder unavailable" })
 
-        // Load existing records and merge new ones
         val existingRecords = loadRecords(context).toMutableMap()
-        val result = mutableMapOf<String, String>()
+        val moved = mutableMapOf<String, String>()
+        val failed = linkedMapOf<String, String>()
         val now = System.currentTimeMillis()
 
         for (filePath in filePaths) {
             val source = File(filePath)
             if (!source.exists()) continue
 
-            val trashFile = File(trashDir, uniqueTrashName(source))
-            val moved = source.renameTo(trashFile)
+            var trashFile = File(trashDir, uniqueTrashName(source))
+            var ok = source.renameTo(trashFile)
 
-            if (moved) {
-                result[filePath] = trashFile.absolutePath
-                // Persist the record
-                existingRecords[trashFile.absolutePath] = TrashRecord(
-                    originalPath = filePath,
-                    trashPath = trashFile.absolutePath,
-                    timestamp = now,
-                )
+            if (!ok) {
+                // Cross-volume or rename refused: copy into trash, then remove original
+                // only once the copy is complete. Partial copies are rolled back.
+                trashFile = File(trashDir, uniqueTrashName(source))
+                try {
+                    copyInto(source, trashFile)
+                    if (source.isDirectory) source.deleteRecursively() else source.delete()
+                    ok = !source.exists()
+                    if (!ok) {
+                        trashFile.deleteRecursively()
+                        failed[filePath] = "Could not remove original after copying to Trash"
+                        continue
+                    }
+                } catch (e: Exception) {
+                    trashFile.deleteRecursively()
+                    failed[filePath] = e.message ?: "Could not move to Trash"
+                    continue
+                }
             }
+
+            moved[filePath] = trashFile.absolutePath
+            existingRecords[trashFile.absolutePath] = TrashRecord(
+                originalPath = filePath,
+                trashPath = trashFile.absolutePath,
+                timestamp = now,
+            )
         }
 
-        // Save updated records
         saveRecords(context, existingRecords)
-
-        // Update in-memory undo map
-        lastTrashedEntries.clear()
-        lastTrashedEntries.putAll(result)
-
         refreshTrashInfo()
-        return result
+        return TrashResult(moved, failed)
+    }
+
+    /** Recursive copy used by the trash fallback; throws on partial copies. */
+    private fun copyInto(src: File, dest: File) {
+        if (src.isDirectory) {
+            if (!dest.exists() && !dest.mkdirs()) throw java.io.IOException("Could not create ${dest.name}")
+            src.listFiles()?.forEach { child ->
+                copyInto(child, File(dest, child.name))
+            }
+        } else {
+            src.inputStream().use { input ->
+                dest.outputStream().use { output ->
+                    input.copyTo(output, bufferSize = 64 * 1024)
+                }
+            }
+            if (dest.length() != src.length()) {
+                dest.delete()
+                throw java.io.IOException("Size mismatch while copying ${src.name}")
+            }
+        }
     }
 
     /**
@@ -188,16 +243,28 @@ object TrashManager {
             parentDir.mkdirs()
         }
 
-        val restored = trashFile.renameTo(originalFile)
-        if (restored) {
-            // Remove from persisted records
-            val updatedRecords = loadRecords(context).toMutableMap()
-            updatedRecords.remove(trashFile.absolutePath)
-            saveRecords(context, updatedRecords)
-            lastTrashedEntries.remove(originalPath)
-            refreshTrashInfo()
+        // If something already sits at the original path, restore alongside it
+        // rather than silently destroying the occupier.
+        val target = if (originalFile.exists()) {
+            FileOperations.uniqueDestination(originalFile.parentFile ?: return false, originalFile.name)
+        } else originalFile
+
+        val restored = trashFile.renameTo(target)
+        if (!restored) {
+            // Cross-volume restore: copy back, then purge from trash
+            try {
+                copyInto(trashFile, target)
+                trashFile.deleteRecursively()
+            } catch (_: Exception) {
+                target.deleteRecursively()
+                return false
+            }
         }
-        return restored
+        val updatedRecords = loadRecords(context).toMutableMap()
+        updatedRecords.remove(trashFile.absolutePath)
+        saveRecords(context, updatedRecords)
+        refreshTrashInfo()
+        return true
     }
 
     /**
@@ -217,16 +284,20 @@ object TrashManager {
 
             val parentDir = originalFile.parentFile
             if (parentDir != null && !parentDir.exists()) {
-                val dirsCreated = parentDir.mkdirs()
-                if (!dirsCreated) continue
+                if (!parentDir.mkdirs()) continue
             }
 
-            val restored = trashFile.renameTo(originalFile)
-            if (restored) {
-                restoredCount++
-                lastTrashedEntries.remove(originalPath)
+            val target = if (originalFile.exists()) {
+                FileOperations.uniqueDestination(originalFile.parentFile ?: continue, originalFile.name)
+            } else originalFile
 
-                // Also remove from persisted records
+            val restored = trashFile.renameTo(target)
+            if (restored || runCatching {
+                    copyInto(trashFile, target)
+                    trashFile.deleteRecursively()
+                }.isSuccess
+            ) {
+                restoredCount++
                 val context = App.instance
                 val updatedRecords = loadRecords(context).toMutableMap()
                 updatedRecords.remove(trashPath)
@@ -240,6 +311,7 @@ object TrashManager {
 
     /**
      * Delete files that have been in the trash for longer than [TRASH_RETENTION_DAYS].
+     * Uses recursive deletion so trashed folders are actually removed (FM-006).
      */
     suspend fun cleanupOldTrash(context: Context): Int {
         val trashDir = getTrashDir(context) ?: return 0
@@ -251,11 +323,10 @@ object TrashManager {
         if (trashFiles != null) {
             for (file in trashFiles) {
                 if (file.lastModified() < cutoffMillis) {
-                    val deleted = file.delete()
+                    val deleted = if (file.isDirectory) file.deleteRecursively() else file.delete()
                     if (deleted) {
                         deletedCount++
                         records.remove(file.absolutePath)
-                        lastTrashedEntries.values.remove(file.absolutePath)
                     }
                 }
             }
@@ -267,16 +338,16 @@ object TrashManager {
     }
 
     /**
-     * List all files currently in the trash directory.
+     * List all items currently in the trash directory, newest first.
      */
     fun getTrashFiles(context: Context): List<File> {
         val trashDir = getTrashDir(context) ?: return emptyList()
         val files = trashDir.listFiles()
-        return files?.toList() ?: emptyList()
+        return files?.sortedByDescending { it.lastModified() } ?: emptyList()
     }
 
     /**
-     * Get the persisted original path for a trashed file.
+     * Get the persisted original path for a trashed item.
      * Falls back to reconstructing from filename if no record exists.
      */
     fun getOriginalPath(context: Context, trashFile: File): String {
@@ -286,14 +357,7 @@ object TrashManager {
     }
 
     /**
-     * Calculate the total size of all files in trash.
-     */
-    fun getTrashSize(context: Context): Long {
-        return getTrashFiles(context).sumOf { it.length() }
-    }
-
-    /**
-     * Permanently delete every file in the trash directory.
+     * Permanently delete every item in the trash directory (folders included).
      */
     suspend fun emptyTrash(context: Context): Int {
         val trashDir = getTrashDir(context) ?: return 0
@@ -302,15 +366,11 @@ object TrashManager {
 
         if (trashFiles != null) {
             for (file in trashFiles) {
-                val deleted = file.delete()
-                if (deleted) {
-                    deletedCount++
-                    lastTrashedEntries.values.remove(file.absolutePath)
-                }
+                val deleted = if (file.isDirectory) file.deleteRecursively() else file.delete()
+                if (deleted) deletedCount++
             }
         }
 
-        lastTrashedEntries.clear()
         // Clear all persisted records
         saveRecords(context, emptyMap())
         refreshTrashInfo()
@@ -318,9 +378,24 @@ object TrashManager {
     }
 
     /**
-     * Reconstruct the original path from a trash file name.
-     * Trash files are named: `<timestamp_ms>_<originalFileName>`
-     * We can only recover the filename, not the full original path.
+     * Permanently remove a single trashed item (folders included).
+     */
+    suspend fun purgeTrashItem(trashFile: File): Boolean {
+        val deleted = if (trashFile.isDirectory) trashFile.deleteRecursively() else trashFile.delete()
+        if (deleted) {
+            val context = App.instance
+            val updatedRecords = loadRecords(context).toMutableMap()
+            updatedRecords.remove(trashFile.absolutePath)
+            saveRecords(context, updatedRecords)
+            refreshTrashInfo()
+        }
+        return deleted
+    }
+
+    /**
+     * Reconstruct the original path from a trash item name when no record exists.
+     * Trash items are named: `<timestamp_ms>_<originalFileName>` — everything after
+     * the first underscore is the original name (later underscores belong to it).
      */
     private fun reconstructOriginalPath(trashFile: File): String {
         val originalName = trashFile.name.substringAfter("_", trashFile.name)
@@ -336,7 +411,7 @@ object TrashManager {
     }
 }
 
-/** Persistent record for a trashed file. */
+/** Persistent record for a trashed item. */
 data class TrashRecord(
     val originalPath: String,
     val trashPath: String,
