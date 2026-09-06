@@ -128,7 +128,7 @@ fun ESDrawerContent(drawerState: DrawerState, currentRoute: String? = null) {
         DrawerMenuItem(stringResource(R.string.drawer_home), Icons.Outlined.Home, route = Routes.HOME, sectionLabel = stringResource(R.string.drawer_section_browse)),
         DrawerMenuItem(stringResource(R.string.home_internal_storage), Icons.Outlined.SdStorage, path = primaryPath),
         DrawerMenuItem(stringResource(R.string.drawer_downloads), Icons.Outlined.Download, path = "$primaryPath/Download"),
-        DrawerMenuItem(stringResource(R.string.drawer_section_categories_res), Icons.Outlined.Image, route = "${Routes.MEDIA_STORE_CATEGORY}/images", sectionLabel = stringResource(R.string.drawer_section_categories_res)),
+        DrawerMenuItem(stringResource(R.string.category_images), Icons.Outlined.Image, route = "${Routes.MEDIA_STORE_CATEGORY}/images", sectionLabel = stringResource(R.string.drawer_section_categories_res)),
         DrawerMenuItem(stringResource(R.string.category_videos), Icons.Outlined.Movie, route = "${Routes.MEDIA_STORE_CATEGORY}/videos"),
         DrawerMenuItem(stringResource(R.string.category_documents), Icons.Outlined.Description, route = "${Routes.MEDIA_STORE_CATEGORY}/documents"),
         DrawerMenuItem(stringResource(R.string.category_audio), Icons.Outlined.MusicNote, route = "${Routes.MEDIA_STORE_CATEGORY}/audio"),

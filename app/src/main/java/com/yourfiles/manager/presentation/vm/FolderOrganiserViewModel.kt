@@ -12,28 +12,30 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.annotation.StringRes
+import com.yourfiles.manager.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class SortOption(val label: String) {
-    NAME_ASC("Name (A-Z)"),
-    NAME_DESC("Name (Z-A)"),
-    SIZE_DESC("Size (Largest)"),
-    SIZE_ASC("Size (Smallest)"),
-    DATE_DESC("Date (Newest)"),
-    DATE_ASC("Date (Oldest)"),
+enum class SortOption(val keyRes: Int) {
+    NAME_ASC(R.string.sort_name_asc),
+    NAME_DESC(R.string.sort_name_desc),
+    SIZE_DESC(R.string.sort_size_desc),
+    SIZE_ASC(R.string.sort_size_asc),
+    DATE_DESC(R.string.sort_date_desc),
+    DATE_ASC(R.string.sort_date_asc),
 }
 
 /** File category for grouping — mirrors StorageCategory from StorageAnalyzerVM. */
-enum class FileCategory(val label: String) {
-    IMAGES("Images"),
-    VIDEOS("Videos"),
-    AUDIO("Audio"),
-    DOCUMENTS("Documents"),
-    APK("APKs"),
-    ARCHIVES("Archives"),
-    OTHER("Other"),
+enum class FileCategory(val labelRes: Int) {
+    IMAGES(R.string.category_images),
+    VIDEOS(R.string.category_videos),
+    AUDIO(R.string.category_audio),
+    DOCUMENTS(R.string.category_documents),
+    APK(R.string.category_apks),
+    ARCHIVES(R.string.category_archives),
+    OTHER(R.string.category_other),
 }
 
 data class OrganiserFileItem(
@@ -81,7 +83,7 @@ data class FolderOrganiserState(
 
             // Directories first (un-grouped)
             if (dirs.isNotEmpty()) {
-                result.add(GroupHeader("Folders", dirs.size))
+                result.add(GroupHeader(R.string.organise_group_folders, dirs.size))
                 result.addAll(dirs)
             }
 
@@ -89,7 +91,7 @@ data class FolderOrganiserState(
             for (cat in FileCategory.entries) {
                 val items = groups[cat]
                 if (!items.isNullOrEmpty()) {
-                    result.add(GroupHeader(cat.label, items.size))
+                    result.add(GroupHeader(cat.labelRes, items.size))
                     result.addAll(items)
                 }
             }
@@ -98,7 +100,7 @@ data class FolderOrganiserState(
 }
 
 /** Header item used when grouping by type. */
-data class GroupHeader(val label: String, val count: Int)
+data class GroupHeader(@StringRes val labelRes: Int, val count: Int)
 
 class FolderOrganiserViewModel(
     app: Application,

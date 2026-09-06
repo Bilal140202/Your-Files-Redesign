@@ -21,8 +21,6 @@ interface LocalFilesRepo {
     /** Raw query with bound parameters — never interpolate values into [query]. */
     fun getFilesViaQueryWithArgs(query: String, args: List<Any?>): Flow<List<LocalFile>>
 
-    fun fileAlreadyExists(md5: String) : Boolean
-
     suspend fun getFileById(id: String): LocalFile?
 
     fun getDuplicateMediaFiles(): Flow<List<LocalFile>>

@@ -106,6 +106,10 @@ fun FlatMediaManagerScreen(
     }
 
     val allIds = files?.map { it.id }?.toSet() ?: emptySet()
+    // Keep select-all + selection in sync with the live data set
+    LaunchedEffect(allIds) {
+        if (allIds.isNotEmpty()) vm.updateAvailableIds(allIds)
+    }
     // Bytes come from the live file — the DB value is only a fallback (FM-007).
     val selectedSize = files
         ?.filter { it.id in selectedFiles }

@@ -32,6 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.yourfiles.manager.R
+import androidx.compose.ui.res.stringResource
 
 private const val TAG = "TextViewer"
 private const val MAX_INITIAL_BYTES = 500_000L // ~500KB shown initially
@@ -92,11 +94,11 @@ fun TextViewerScreen(
             error != null -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = error ?: "Error loading file",
+                        text = error ?: stringResource(R.string.text_viewer_error),
                         color = MaterialTheme.colorScheme.error,
                     )
                     TextButton(onClick = { /* retry not needed for local */ }) {
-                        Text("OK")
+                        Text(stringResource(R.string.action_ok))
                     }
                 }
             }
@@ -141,7 +143,7 @@ fun TextViewerScreen(
                             },
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) {
-                            Text("Load full file (%,d bytes)".format(fileSize))
+                            Text(stringResource(R.string.text_viewer_load_full, fileSize))
                         }
                     }
                 }

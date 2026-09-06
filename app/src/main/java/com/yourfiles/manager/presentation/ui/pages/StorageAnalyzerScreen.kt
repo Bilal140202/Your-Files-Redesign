@@ -166,7 +166,9 @@ fun StorageAnalyzerScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = state.error ?: stringResource(R.string.analyzer_error),
+                            text = if (state.error == com.yourfiles.manager.presentation.vm.STORAGE_NOT_ACCESSIBLE)
+                                stringResource(R.string.analyzer_storage_not_accessible)
+                            else state.error ?: stringResource(R.string.analyzer_error),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -291,7 +293,7 @@ fun StorageAnalyzerScreen(
                             )
                         }
 
-                        items(state.cleanupSuggestions, key = { it.title }) { suggestion ->
+                        items(state.cleanupSuggestions, key = { it.kind }) { suggestion ->
                             CleanupSuggestionCard(
                                 suggestion = suggestion,
                                 onClick = {
@@ -810,14 +812,15 @@ private fun CleanupSuggestionCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
+                val (title, description) = suggestionCopy(suggestion)
                 Text(
-                    text = suggestion.title,
+                    text = title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = suggestion.description,
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -834,5 +837,23 @@ private fun CleanupSuggestionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+/** Localized copy for a structured cleanup suggestion. */
+@Composable
+private fun suggestionCopy(suggestion: com.yourfiles.manager.presentation.vm.CleanupSuggestion): Pair<String, String> {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return when (suggestion.kind) {
+        com.yourfiles.manager.presentation.vm.SuggestionKind.LARGE_APKS -> {
+            val formatted = com.yourfiles.manager.utils.formatBytes(suggestion.totalSizeBytes)
+            context.getString(R.string.suggestion_apks_title, suggestion.count) to
+                context.getString(R.string.suggestion_apks_description, formatted)
+        }
+        com.yourfiles.manager.presentation.vm.SuggestionKind.OLD_DOWNLOADS ->
+            context.getString(R.string.suggestion_downloads_title, suggestion.count) to
+                context.getString(R.string.suggestion_downloads_description)
+        com.yourfiles.manager.presentation.vm.SuggestionKind.EMPTY_FOLDERS ->
+            context.getString(R.string.suggestion_empty_folders_title, suggestion.count) to
+                context.getString(R.string.suggestion_empty_folders_description)
     }
 }

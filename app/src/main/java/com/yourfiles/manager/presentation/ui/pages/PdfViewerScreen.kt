@@ -42,11 +42,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.yourfiles.manager.R
 import java.io.File
 import kotlin.math.max
 
@@ -69,6 +71,7 @@ import kotlin.math.max
 fun PdfViewerScreen(
     filePath: String,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val file = remember(filePath) { File(filePath) }
     val fileExists = remember(filePath) { file.exists() }
     val fileSizeMB = remember(filePath) { file.length() / (1024.0 * 1024.0) }
@@ -98,17 +101,23 @@ fun PdfViewerScreen(
 
         if (!fileExists) {
             loading = false
-            loadError = "File not found"
+            loadError = context.getString(R.string.viewer_file_not_found)
         } else {
-            try {
-                pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-                renderer = PdfRenderer(pfd)
-                pageCount = renderer.pageCount
-                loading = false
-            } catch (e: Exception) {
-                loading = false
-                loadError = "Failed to open PDF: ${e.localizedMessage}"
+            // Renderer is opened on IO — PdfRenderer construction is disk I/O
+            val openJob = coroutineScope.launch(Dispatchers.IO) {
+                try {
+                    val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                    val r = PdfRenderer(fd)
+                    pfd = fd
+                    renderer = r
+                    pageCount = r.pageCount
+                    loading = false
+                } catch (e: Exception) {
+                    loading = false
+                    loadError = e.localizedMessage
+                }
             }
+            openJob.invokeOnCompletion { }
         }
 
         onDispose {
@@ -173,7 +182,7 @@ fun PdfViewerScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(loadError!!, color = MaterialTheme.colorScheme.error, fontSize = 16.sp)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("File: $fileName", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text(fileName, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
             loading -> {
@@ -187,12 +196,12 @@ fun PdfViewerScreen(
                             fontSize = 14.sp,
                         )
                     } else {
-                        Text("Loading PDF...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                        Text(stringResource(R.string.viewer_please_wait), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                     }
                 }
             }
             pageCount == 0 && !loading -> {
-                Text("Empty PDF", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                Text(stringResource(R.string.zip_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             }
             else -> {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -288,7 +297,7 @@ private fun PdfPageView(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Page ${pageIndex + 1}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text(stringResource(R.string.pdf_page, pageIndex + 1), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
         return

@@ -153,6 +153,12 @@
     <string name="analyzer_yesterday">Yesterday</string>
     <string name="analyzer_days_ago">%d days ago</string>
     <string name="analyzer_back">Back</string>
+    <string name="suggestion_apks_title">%1$d large APKs found</string>
+    <string name="suggestion_apks_description">Total %1$s — consider removing installers you no longer need</string>
+    <string name="suggestion_downloads_title">%1$d files in Downloads older than 30 days</string>
+    <string name="suggestion_downloads_description">Review and remove files you no longer need</string>
+    <string name="suggestion_empty_folders_title">%1$d empty folders</string>
+    <string name="suggestion_empty_folders_description">These folders contain no files and can be removed safely</string>
     <string name="analyzer_storage_not_accessible">Storage is not accessible</string>
 
     <!-- ═══════════════ Trash ═══════════════ -->
@@ -228,6 +234,7 @@
     <string name="organise_file_count">%d files</string>
     <string name="organise_sort_label">Sort: %s</string>
     <string name="organise_group_header_count">(%d)</string>
+    <string name="organise_group_folders">Folders</string>
 
     <!-- ═══════════════ WhatsApp cleaner ═══════════════ -->
     <string name="whatsapp_title">WhatsApp media</string>
@@ -269,6 +276,7 @@
     <string name="viewer_no_app_found">No app found to open this file</string>
     <string name="viewer_info">Details</string>
     <string name="viewer_delete">Delete</string>
+    <string name="pdf_page">Page %d</string>
 
     <!-- Text viewer -->
     <string name="text_viewer_truncated">— File truncated (%,d bytes total) —</string>

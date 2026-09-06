@@ -39,6 +39,19 @@ open class SelectableDeletableVM : ViewModel() {
     /** All current file IDs — subclasses should set this after loading. */
     protected var allFileIds = emptySet<String>()
 
+    /**
+     * Register the currently visible ids and prune selections that no longer
+     * exist (files deleted elsewhere or filtered out). Red-team fix: keeps
+     * select-all and selection state honest across data refreshes.
+     */
+    fun updateAvailableIds(ids: Set<String>) {
+        allFileIds = ids
+        val stale = selectedFiles.value - ids
+        if (stale.isNotEmpty()) {
+            selectedFiles.value = selectedFiles.value - stale
+        }
+    }
+
     /** Toggle select all / deselect all files. */
     fun toggleSelectAll() {
         if (selectedFiles.value.size == allFileIds.size) {

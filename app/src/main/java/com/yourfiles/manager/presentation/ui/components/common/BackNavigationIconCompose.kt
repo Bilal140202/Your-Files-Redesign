@@ -6,6 +6,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import com.yourfiles.manager.app.LocalNavController
+import com.yourfiles.manager.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 fun BackNavigationIconCompose() {
@@ -13,7 +15,7 @@ fun BackNavigationIconCompose() {
     if (navController.previousBackStackEntry != null) {
         IconButton(onClick = { navController.navigateUp() }) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back"
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back)
             )
         }
     }

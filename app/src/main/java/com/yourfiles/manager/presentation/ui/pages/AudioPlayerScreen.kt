@@ -48,6 +48,8 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
+import com.yourfiles.manager.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * In-app audio player using ExoPlayer 2.x.
@@ -177,7 +179,7 @@ fun AudioPlayerScreen(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Info,
-                    contentDescription = "Music",
+                    contentDescription = stringResource(R.string.cd_info),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(80.dp),
                 )
@@ -254,7 +256,7 @@ fun AudioPlayerScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Loading audio...",
+                    text = stringResource(R.string.audio_loading),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -280,7 +282,7 @@ fun AudioPlayerScreen(
             ) {
                 Icon(
                     imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    contentDescription = if (isPlaying) stringResource(R.string.cd_pause) else stringResource(R.string.cd_play),
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(40.dp),
                 )
@@ -300,7 +302,7 @@ fun AudioPlayerScreen(
                 }) {
                     Icon(
                         imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = "Rewind 10s",
+                        contentDescription = stringResource(R.string.cd_rewind_10),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(32.dp),
                     )
@@ -315,7 +317,7 @@ fun AudioPlayerScreen(
                 }) {
                     Icon(
                         imageVector = Icons.Filled.SkipNext,
-                        contentDescription = "Forward 10s",
+                        contentDescription = stringResource(R.string.cd_forward_10),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(32.dp),
                     )

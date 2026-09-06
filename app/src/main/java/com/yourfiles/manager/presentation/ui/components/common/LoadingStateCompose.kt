@@ -13,7 +13,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.yourfiles.manager.R
 import com.yourfiles.manager.app.uim3.theme.Spacing
 
 @Composable
@@ -62,7 +64,7 @@ fun ErrorStateView(
             if (onRetry != null) {
                 Spacer(modifier = Modifier.height(Spacing.lg))
                 TextButton(onClick = onRetry) {
-                    Text("Retry")
+                    Text(stringResource(R.string.action_retry))
                 }
             }
         }

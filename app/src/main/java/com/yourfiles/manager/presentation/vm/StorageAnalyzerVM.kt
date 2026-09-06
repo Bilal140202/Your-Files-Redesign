@@ -23,15 +23,12 @@ import java.io.File
 import java.util.PriorityQueue
 import kotlin.math.roundToInt
 
+/** VM-local marker for a non-localizable error string. */
+const val STORAGE_NOT_ACCESSIBLE = "storage_not_accessible"
+
 /** File category for storage breakdown. */
-enum class StorageCategory(val label: String) {
-    IMAGES("Images"),
-    VIDEOS("Videos"),
-    AUDIO("Audio"),
-    DOCUMENTS("Documents"),
-    APK("APKs"),
-    ARCHIVES("Archives"),
-    OTHER("Other"),
+enum class StorageCategory {
+    IMAGES, VIDEOS, AUDIO, DOCUMENTS, APK, ARCHIVES, OTHER,
 }
 
 /** A single row in the category breakdown. */
@@ -56,13 +53,19 @@ data class RecentFileEntry(
     val lastModified: Long,
 )
 
-/** A cleanup suggestion card. */
+/**
+ * A cleanup suggestion. Structured so the UI layer formats localized copy;
+ * the VM never hardcodes user-facing English (FM-204).
+ */
 data class CleanupSuggestion(
-    val title: String,
-    val description: String,
+    val kind: SuggestionKind,
+    val count: Int,
+    val totalSizeBytes: Long,
     val icon: ImageVector,
-    val targetPath: String, // folder to navigate to
+    val targetPath: String,
 )
+
+enum class SuggestionKind { LARGE_APKS, OLD_DOWNLOADS, EMPTY_FOLDERS }
 
 /** UI state for the Storage Analyzer screen. */
 data class AnalyzerUiState(
@@ -123,7 +126,7 @@ class StorageAnalyzerVM(app: Application) : AndroidViewModel(app) {
             try {
                 val rootDir = File(rootPath)
                 if (!rootDir.exists() || !rootDir.isDirectory) {
-                    _state.value = _state.value.copy(isScanning = false, error = "Storage not accessible")
+                    _state.value = _state.value.copy(isScanning = false, error = STORAGE_NOT_ACCESSIBLE)
                     return@launch
                 }
 
@@ -277,8 +280,9 @@ class StorageAnalyzerVM(app: Application) : AndroidViewModel(app) {
                 if (apkCount > 0) {
                     suggestions.add(
                         CleanupSuggestion(
-                            title = "$apkCount large APKs found",
-                            description = "Total ${formatSize(apkTotalSize)} — consider removing installed APKs",
+                            kind = SuggestionKind.LARGE_APKS,
+                            count = apkCount,
+                            totalSizeBytes = apkTotalSize,
                             icon = Icons.Outlined.SdStorage,
                             targetPath = "$rootPath/Download",
                         )
@@ -288,8 +292,9 @@ class StorageAnalyzerVM(app: Application) : AndroidViewModel(app) {
                 if (oldDownloadCount > 0) {
                     suggestions.add(
                         CleanupSuggestion(
-                            title = "$oldDownloadCount files in Downloads older than 30 days",
-                            description = "Review and remove files you no longer need",
+                            kind = SuggestionKind.OLD_DOWNLOADS,
+                            count = oldDownloadCount,
+                            totalSizeBytes = 0L,
                             icon = Icons.Outlined.DeleteSweep,
                             targetPath = "$rootPath/Download",
                         )
@@ -299,8 +304,9 @@ class StorageAnalyzerVM(app: Application) : AndroidViewModel(app) {
                 if (emptyFolderCount > 0) {
                     suggestions.add(
                         CleanupSuggestion(
-                            title = "Empty folders found: $emptyFolderCount",
-                            description = "These folders contain no files and can be safely removed",
+                            kind = SuggestionKind.EMPTY_FOLDERS,
+                            count = emptyFolderCount,
+                            totalSizeBytes = 0L,
                             icon = Icons.Outlined.Folder,
                             targetPath = rootPath,
                         )

@@ -90,7 +90,7 @@ fun FolderOrganiserScreen(
                 ) {
                     SortOption.entries.forEach { option ->
                         DropdownMenuItem(
-                            text = { Text(option.label) },
+                            text = { Text(stringResource(option.keyRes)) },
                             onClick = {
                                 viewModel.setSortOption(option)
                                 showSortMenu = false
@@ -151,7 +151,7 @@ fun FolderOrganiserScreen(
                             key = { item ->
                                 when (item) {
                                     is OrganiserFileItem -> item.path
-                                    is GroupHeader -> "header_${item.label}"
+                                    is GroupHeader -> "header_${item.labelRes}"
                                     else -> item.toString()
                                 }
                             },
@@ -165,6 +165,14 @@ fun FolderOrganiserScreen(
                                         item = item,
                                         formattedDate = viewModel.formatDate(item.lastModified),
                                         formattedSize = if (item.isDirectory) "" else Formatter.formatFileSize(context, item.size),
+                                        onClick = {
+                                            if (!item.isDirectory) {
+                                                navController.navigate(
+                                                    com.yourfiles.manager.app.Routes.FILE_DETAIL_VIEWER +
+                                                        "?url=${android.net.Uri.encode(item.path)}&category=file"
+                                                )
+                                            }
+                                        },
                                     )
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 56.dp),
@@ -204,7 +212,7 @@ private fun SummaryBar(state: FolderOrganiserState, context: android.content.Con
         )
         Spacer(modifier = Modifier.weight(1f))
         Text(
-            text = stringResource(R.string.organise_sort_label, state.sortOption.label),
+            text = stringResource(R.string.organise_sort_label, stringResource(state.sortOption.keyRes)),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -220,7 +228,7 @@ private fun GroupHeaderRow(header: GroupHeader) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = header.label,
+            text = stringResource(header.labelRes),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
@@ -239,6 +247,7 @@ private fun FileRow(
     item: OrganiserFileItem,
     formattedDate: String,
     formattedSize: String,
+    onClick: () -> Unit = {},
 ) {
     val icon = getFileIconFor(item)
     val iconColor = getFileIconColorFor(item)
@@ -246,7 +255,7 @@ private fun FileRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {}
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

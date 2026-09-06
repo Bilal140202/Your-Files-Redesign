@@ -50,6 +50,10 @@ object FileOperations {
                 when {
                     !src.exists() -> failed[path] = "File no longer exists"
                     isInside(src, targetDir) -> failed[path] = "Cannot copy a folder into itself"
+                    isSameLocation(src, targetDir) -> {
+                        // Copying onto itself is a no-op, never a data hazard
+                        if (conflict != Conflict.SKIP) succeeded += path
+                    }
                     else -> {
                         val dest = resolveDestination(src, targetDir, conflict)
                         if (dest == null) {
@@ -89,6 +93,10 @@ object FileOperations {
                 when {
                     !src.exists() -> failed[path] = "File no longer exists"
                     isInside(src, targetDir) -> failed[path] = "Cannot move a folder into itself"
+                    isSameLocation(src, targetDir) -> {
+                        // Already in the target folder — nothing to move
+                        if (conflict != Conflict.SKIP) succeeded += path
+                    }
                     else -> {
                         val dest = resolveDestination(src, targetDir, conflict)
                         if (dest == null) {
@@ -154,6 +162,11 @@ object FileOperations {
      */
     fun collidingNames(paths: List<String>, targetDir: File): List<String> =
         paths.map { File(it).name }.filter { File(targetDir, it).exists() }
+
+    /** True when the source already sits directly in [targetDir]. */
+    private fun isSameLocation(src: File, targetDir: File): Boolean =
+        runCatching { src.canonicalFile.parentFile.canonicalPath == targetDir.canonicalFile.canonicalPath }
+            .getOrDefault(false)
 
     /** True when [candidate] equals or lives inside [ancestor]. */
     fun isInside(ancestor: File, candidate: File): Boolean {
