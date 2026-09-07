@@ -1,0 +1,16 @@
+{
+  "phase": "P2-findings-complete",
+  "branch": "redesign/design-system-v2",
+  "baseline_head": "ec15920",
+  "brief": "R2 (8 priorities)",
+  "completed": ["P0-setup", "P1-forensics", "P2-findings"],
+  "in_progress": [],
+  "pending": ["P3-fix", "P4-tests", "P5-qa", "P6-deliver"],
+  "issues": {
+    "FM-301": "organizer-no-op", "FM-302": "organizer-undiscoverable",
+    "FM-303": "settings-stub", "FM-304": "search-scope",
+    "FM-305": "home-search-entry-broken", "FM-306": "drawer-labels",
+    "FM-307": "logo-redesign", "FM-308": "regression-tests"
+  },
+  "env": {"JAVA_HOME": "/home/z/jdk17", "ANDROID_HOME": "/home/z/android-sdk"}
+}
