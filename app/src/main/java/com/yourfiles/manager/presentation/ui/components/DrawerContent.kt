@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Topic
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Memory
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.ScreenRotationAlt
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoFile
@@ -126,6 +128,7 @@ fun ESDrawerContent(drawerState: DrawerState, currentRoute: String? = null) {
     val menuItems = listOf(
         // Browse
         DrawerMenuItem(stringResource(R.string.drawer_home), Icons.Outlined.Home, route = Routes.HOME, sectionLabel = stringResource(R.string.drawer_section_browse)),
+        DrawerMenuItem(stringResource(R.string.drawer_search_files), Icons.Outlined.Search, route = "${Routes.EXPLORER}?path=&search=true&global=true"),
         DrawerMenuItem(stringResource(R.string.home_internal_storage), Icons.Outlined.SdStorage, path = primaryPath),
         DrawerMenuItem(stringResource(R.string.drawer_downloads), Icons.Outlined.Download, path = "$primaryPath/Download"),
         DrawerMenuItem(stringResource(R.string.category_images), Icons.Outlined.Image, route = "${Routes.MEDIA_STORE_CATEGORY}/images", sectionLabel = stringResource(R.string.drawer_section_categories_res)),
@@ -133,14 +136,15 @@ fun ESDrawerContent(drawerState: DrawerState, currentRoute: String? = null) {
         DrawerMenuItem(stringResource(R.string.category_documents), Icons.Outlined.Description, route = "${Routes.MEDIA_STORE_CATEGORY}/documents"),
         DrawerMenuItem(stringResource(R.string.category_audio), Icons.Outlined.MusicNote, route = "${Routes.MEDIA_STORE_CATEGORY}/audio"),
         DrawerMenuItem(stringResource(R.string.category_apks), Icons.Outlined.Memory, route = "${Routes.MEDIA_STORE_CATEGORY}/apk"),
-        // Clean (previously-orphaned cleaners are reachable here — FM-201)
-        DrawerMenuItem(stringResource(R.string.home_tool_duplicates), Icons.Outlined.CleaningServices, route = Routes.FLAT_DUPLICATES_FILE_MANAGER, sectionLabel = stringResource(R.string.drawer_section_clean)),
-        DrawerMenuItem(stringResource(R.string.category_screenshots), Icons.Outlined.ScreenRotationAlt, route = Routes.FLAT_SCREENSHOTS_FILE_MANAGER),
-        DrawerMenuItem(stringResource(R.string.category_videos), Icons.Outlined.VideoFile, route = Routes.FLAT_VIDEOS_FILE_MANAGER),
-        DrawerMenuItem(stringResource(R.string.category_large_files), Icons.Outlined.FolderOpen, route = Routes.FLAT_LARGE_FILE_MANAGER),
-        DrawerMenuItem(stringResource(R.string.category_whatsapp_media), Icons.Outlined.ChatBubbleOutline, route = Routes.FLAT_WHATSAPP_FILE_MANAGER),
-        // Tools
+        // Clean — action-oriented labels so each cleaner's job is obvious (FM-306)
+        DrawerMenuItem(stringResource(R.string.cleaner_duplicates), Icons.Outlined.CleaningServices, route = Routes.FLAT_DUPLICATES_FILE_MANAGER, sectionLabel = stringResource(R.string.drawer_section_clean)),
+        DrawerMenuItem(stringResource(R.string.cleaner_screenshots), Icons.Outlined.ScreenRotationAlt, route = Routes.FLAT_SCREENSHOTS_FILE_MANAGER),
+        DrawerMenuItem(stringResource(R.string.cleaner_videos), Icons.Outlined.VideoFile, route = Routes.FLAT_VIDEOS_FILE_MANAGER),
+        DrawerMenuItem(stringResource(R.string.cleaner_large_files), Icons.Outlined.FolderOpen, route = Routes.FLAT_LARGE_FILE_MANAGER),
+        DrawerMenuItem(stringResource(R.string.cleaner_whatsapp), Icons.Outlined.ChatBubbleOutline, route = Routes.FLAT_WHATSAPP_FILE_MANAGER),
+        // Tools — includes the recovered Folder Organizer (FM-302)
         DrawerMenuItem(stringResource(R.string.drawer_storage_analyzer), Icons.Outlined.Analytics, route = Routes.ANALYZER, sectionLabel = stringResource(R.string.drawer_section_tools_res)),
+        DrawerMenuItem(stringResource(R.string.drawer_folder_organizer), Icons.Outlined.Topic, route = Routes.FOLDER_ORGANISER),
         DrawerMenuItem(stringResource(R.string.drawer_image_optimiser), Icons.Outlined.PhotoSizeSelectLarge, route = Routes.OPTIMISE_IMAGES),
         DrawerMenuItem(stringResource(R.string.home_tool_recycle_bin), Icons.Outlined.DeleteOutline, route = Routes.TRASH),
         // General

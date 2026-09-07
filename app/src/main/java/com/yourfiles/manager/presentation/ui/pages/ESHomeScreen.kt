@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Topic
 import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
@@ -178,6 +179,7 @@ fun ESHomeScreen(
     val tools = listOf(
         ToolItem(stringResource(R.string.home_tool_duplicates), Icons.Outlined.CleaningServices, Routes.FLAT_DUPLICATES_FILE_MANAGER),
         ToolItem(stringResource(R.string.home_tool_analyzer), Icons.Outlined.Analytics, Routes.ANALYZER),
+        ToolItem(stringResource(R.string.drawer_folder_organizer), Icons.Outlined.Topic, Routes.FOLDER_ORGANISER),
         ToolItem(stringResource(R.string.home_tool_optimise), Icons.Outlined.PhotoSizeSelectLarge, Routes.OPTIMISE_IMAGES),
         ToolItem(stringResource(R.string.home_tool_recycle_bin), Icons.Outlined.DeleteOutline, Routes.TRASH),
     )
@@ -326,7 +328,19 @@ fun ESHomeScreen(
                         .padding(vertical = 12.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    tools.forEach { tool ->
+                    tools.take(4).forEach { tool ->
+                        ToolIcon(
+                            label = tool.label,
+                            icon = tool.icon,
+                            onClick = { onNavigateToRoute(tool.route) },
+                        )
+                    }
+                }
+                tools.drop(4).forEach { tool ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
                         ToolIcon(
                             label = tool.label,
                             icon = tool.icon,

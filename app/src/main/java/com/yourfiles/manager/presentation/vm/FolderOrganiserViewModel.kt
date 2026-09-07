@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +15,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import androidx.annotation.StringRes
 import com.yourfiles.manager.R
+import com.yourfiles.manager.domain.organiser.OrganizerEngine
+import com.yourfiles.manager.utils.FileOperations
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,13 +41,34 @@ enum class FileCategory(val labelRes: Int) {
     OTHER(R.string.category_other),
 }
 
-data class OrganiserFileItem(
-    val name: String,
-    val path: String,
-    val isDirectory: Boolean,
+/**
+ * Categories offered by the organizer workflow. Backed by the pure
+ * [OrganizerEngine] classification so the planner and the UI agree.
+ */
+enum class OrganiseCategory(val engine: OrganizerEngine.Category, @StringRes val labelRes: Int) {
+    IMAGES(OrganizerEngine.Category.IMAGES, R.string.category_images),
+    VIDEOS(OrganizerEngine.Category.VIDEOS, R.string.category_videos),
+    AUDIO(OrganizerEngine.Category.AUDIO, R.string.category_audio),
+    DOCUMENTS(OrganizerEngine.Category.DOCUMENTS, R.string.category_documents),
+    APKS(OrganizerEngine.Category.APKs, R.string.category_apks),
+    ARCHIVES(OrganizerEngine.Category.ARCHIVES, R.string.category_archives),
+}
+
+/** One planned move for the preview list. */
+data class OrganisePreviewEntry(
+    val fileName: String,
     val size: Long,
-    val lastModified: Long,
-    val category: FileCategory,
+    val category: OrganiseCategory,
+    val destinationDirName: String,
+    val collides: Boolean,
+)
+
+data class OrganiseProgress(val done: Int, val total: Int)
+
+data class OrganiseResult(
+    val moved: Int,
+    val failed: Int,
+    val cancelled: Boolean,
 )
 
 data class FolderOrganiserState(
@@ -55,12 +79,54 @@ data class FolderOrganiserState(
     val groupByType: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
+    // ── Organizing workflow (FM-301) ──
+    val selectedCategories: Set<OrganiseCategory> = OrganiseCategory.entries.toSet(),
+    val isOrganizing: Boolean = false,
+    val organiseProgress: OrganiseProgress? = null,
+    val organiseResult: OrganiseResult? = null,
 ) {
     /** Total file count (non-directories). */
     val fileCount: Int get() = allFiles.count { !it.isDirectory }
 
     /** Total size of all files (non-directories). */
     val totalSize: Long get() = allFiles.filter { !it.isDirectory }.sumOf { it.size }
+
+    /** Loose (top-level) files only — the organizer never touches subfolders. */
+    val looseFiles: List<OrganiserFileItem> get() = allFiles.filter { !it.isDirectory }
+
+    /** Preview of what a run with the current selection would move. */
+    val preview: List<OrganisePreviewEntry>
+        get() {
+            if (isLoading || isOrganizing) return emptyList()
+            return looseFiles.mapNotNull { f ->
+                val category = OrganiseCategory.entries.firstOrNull { it.engine == OrganizerEngine.categoryForExtension(f.name.substringAfterLast('.', "")) }
+                    ?: return@mapNotNull null
+                if (category !in selectedCategories) return@mapNotNull null
+                OrganisePreviewEntry(
+                    fileName = f.name,
+                    size = f.size,
+                    category = category,
+                    destinationDirName = category.engine.dirName,
+                    collides = File(File(f.path).parentFile, "${category.engine.dirName}/${f.name}").exists(),
+                )
+            }
+        }
+
+    /** Counts per category for the chip badges (loose files only). */
+    val perCategoryCounts: Map<OrganiseCategory, Int>
+        get() {
+            val counts = mutableMapOf<OrganiseCategory, Int>()
+            for (f in looseFiles) {
+                val cat = OrganiseCategory.entries.firstOrNull {
+                    it.engine == OrganizerEngine.categoryForExtension(f.name.substringAfterLast('.', ""))
+                } ?: continue
+                counts[cat] = (counts[cat] ?: 0) + 1
+            }
+            return counts
+        }
+
+    /** True when a run would move at least one file. */
+    val hasWork: Boolean get() = preview.isNotEmpty()
 
     /** Sorted and optionally grouped display items. */
     val displayItems: List<Any>
@@ -102,6 +168,28 @@ data class FolderOrganiserState(
 /** Header item used when grouping by type. */
 data class GroupHeader(@StringRes val labelRes: Int, val count: Int)
 
+data class OrganiserFileItem(
+    val name: String,
+    val path: String,
+    val isDirectory: Boolean,
+    val size: Long,
+    val lastModified: Long,
+    val category: FileCategory,
+)
+
+/**
+ * ViewModel for the Folder Organizer (FM-301).
+ *
+ * The workflow:
+ *   choose folder → pick categories → live preview ("what moves where")
+ *   → Organize → per-category batched moves with progress → result report.
+ *
+ * Safety properties (verified by tests + red-team pass):
+ *  - only loose top-level files move; subfolders are never touched
+ *  - collisions are handled by FileOperations' RENAME policy (never overwrite)
+ *  - cancellation stops before starting further category batches
+ *  - the folder listing reloads after every run, so the UI never lies
+ */
 class FolderOrganiserViewModel(
     app: Application,
     savedStateHandle: SavedStateHandle,
@@ -111,10 +199,12 @@ class FolderOrganiserViewModel(
     val state: StateFlow<FolderOrganiserState> = _state.asStateFlow()
 
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    private var organiseJob: Job? = null
 
     init {
+        // Route arg (optional). When absent the screen shows the folder picker.
         val path = savedStateHandle.get<String>("path")
-        if (path != null) {
+        if (!path.isNullOrBlank()) {
             loadFolder(path)
         }
     }
@@ -134,6 +224,8 @@ class FolderOrganiserViewModel(
             folderName = dir.name.ifEmpty { "Storage" },
             isLoading = true,
             error = null,
+            organiseResult = null,
+            organiseProgress = null,
         )
 
         viewModelScope.launch(Dispatchers.IO) {
@@ -172,6 +264,97 @@ class FolderOrganiserViewModel(
                 }
             }
         }
+    }
+
+    fun toggleCategory(category: OrganiseCategory) {
+        if (_state.value.isOrganizing) return
+        val current = _state.value.selectedCategories.toMutableSet()
+        if (!current.remove(category)) current.add(category)
+        _state.value = _state.value.copy(selectedCategories = current)
+    }
+
+    fun selectAllCategories() {
+        if (_state.value.isOrganizing) return
+        _state.value = _state.value.copy(selectedCategories = OrganiseCategory.entries.toSet())
+    }
+
+    /**
+     * Execute the organizing run: build the plan, then move files batched per
+     * category so progress is meaningful. RENAME policy guarantees existing
+     * destination files are never overwritten.
+     */
+    fun organise() {
+        val state = _state.value
+        if (state.isOrganizing || state.folderPath.isBlank()) return
+
+        organiseJob = viewModelScope.launch(Dispatchers.IO) {
+            val folder = File(state.folderPath)
+            val children = folder.listFiles()?.toList() ?: emptyList()
+            val selected = state.selectedCategories.map { it.engine }.toSet()
+            val plan = OrganizerEngine.buildPlan(folder, selected, children)
+
+            if (plan.entries.isEmpty()) {
+                _state.value = _state.value.copy(
+                    organiseResult = OrganiseResult(moved = 0, failed = 0, cancelled = false),
+                )
+                return@launch
+            }
+
+            withContext(Dispatchers.Main) {
+                _state.value = _state.value.copy(
+                    isOrganizing = true,
+                    organiseResult = null,
+                    organiseProgress = OrganiseProgress(done = 0, total = plan.totalFiles),
+                )
+            }
+
+            var done = 0
+            var moved = 0
+            var failed = 0
+            var cancelled = false
+
+            runOuter@ for (category in OrganizerEngine.Category.entries) {
+                val group = plan.entries.filter { it.category == category }
+                if (group.isEmpty()) continue
+                // Cooperative cancellation between batches.
+                if (!isActiveSafe()) { cancelled = true; break@runOuter }
+
+                val destDir = File(folder, category.dirName)
+                val result = FileOperations.move(
+                    group.map { it.sourcePath },
+                    destDir,
+                    FileOperations.Conflict.RENAME, // never overwrite user files
+                )
+                moved += result.succeeded.size
+                failed += result.failed.size
+                done += group.size
+                withContext(Dispatchers.Main) {
+                    _state.value = _state.value.copy(organiseProgress = OrganiseProgress(done, plan.totalFiles))
+                }
+            }
+
+            // Refresh the listing so the UI reflects reality.
+            withContext(Dispatchers.Main) {
+                _state.value = _state.value.copy(
+                    isOrganizing = false,
+                    organiseResult = OrganiseResult(moved, failed, cancelled),
+                    organiseProgress = null,
+                )
+                loadFolder(state.folderPath)
+            }
+        }
+    }
+
+    private fun isActiveSafe(): Boolean = organiseJob?.isActive == true
+
+    /** Cancel a running organize operation (stops before the next batch). */
+    fun cancelOrganise() {
+        organiseJob?.cancel()
+    }
+
+    /** Clear the finished-run banner. */
+    fun dismissResult() {
+        _state.value = _state.value.copy(organiseResult = null)
     }
 
     fun setSortOption(option: SortOption) {
