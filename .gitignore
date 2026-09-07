@@ -18,3 +18,7 @@ local.properties
 local.properties
 sentry.properties
 keystore.properties
+
+# Signing material - never commit
+*.jks
+yourfiles-release.jks
