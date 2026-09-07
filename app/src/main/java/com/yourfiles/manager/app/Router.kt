@@ -57,8 +57,9 @@ fun buildAppGraph(
                 }
             },
             onSearchFiles = {
-                // Honest search entry point: opens the browser with search active
-                navController.navigate("$EXPLORER?path=&search=true") {
+                // Global search entry (FM-304/305): opens the browser at the
+                // storage root with search active in EVERYWHERE scope.
+                navController.navigate("$EXPLORER?path=&search=true&global=true") {
                     popUpTo(HOME) { inclusive = false }
                     launchSingleTop = true
                 }
@@ -72,7 +73,7 @@ fun buildAppGraph(
         )
     }
     composable(
-        route = "$EXPLORER?path={path}&search={search}",
+        route = "$EXPLORER?path={path}&search={search}&global={global}",
         arguments = listOf(
             navArgument("path") {
                 type = NavType.StringType
@@ -83,13 +84,19 @@ fun buildAppGraph(
                 type = NavType.BoolType
                 defaultValue = false
             },
+            navArgument("global") {
+                type = NavType.BoolType
+                defaultValue = false
+            },
         )
     ) { backStackEntry ->
         val path = backStackEntry.arguments?.getString("path")
         val startInSearch = backStackEntry.arguments?.getBoolean("search") ?: false
+        val searchGlobal = backStackEntry.arguments?.getBoolean("global") ?: false
         FileBrowserScreen(
             initialPath = path,
             startInSearch = startInSearch,
+            startInGlobalSearch = searchGlobal,
             onOpenDrawer = {
                 scope.launch { drawerState.open() }
             },

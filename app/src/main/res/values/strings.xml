@@ -226,7 +226,7 @@
     <string name="media_empty">%s not found on this device</string>
 
     <!-- ═══════════════ Folder organizer ═══════════════ -->
-    <string name="organise_title">Organize: %s</string>
+    <string name="organise_title">Organize</string>
     <string name="organise_group_by_type">Group by type</string>
     <string name="organise_unknown_error">Cannot read this folder</string>
     <string name="organise_empty_folder">This folder is empty</string>
@@ -321,4 +321,56 @@
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
     </plurals>
+
+    <!-- ===== R2 additions: search scope (FM-304) ===== -->
+    <string name="drawer_search_files">Search files</string>
+    <string name="browser_search_everywhere">Search all files</string>
+    <string name="browser_scope_this_folder">In %1$s</string>
+    <string name="browser_scope_everywhere">Everywhere</string>
+    <string name="browser_searching">Searching… %1$d folders scanned</string>
+
+    <!-- ===== R2 additions: drawer cleaner labels (FM-306) ===== -->
+    <string name="cleaner_duplicates">Duplicate cleaner</string>
+    <string name="cleaner_screenshots">Screenshot cleaner</string>
+    <string name="cleaner_videos">Video cleaner</string>
+    <string name="cleaner_large_files">Large file finder</string>
+    <string name="cleaner_whatsapp">WhatsApp cleaner</string>
+
+    <!-- ===== R2 additions: Folder Organizer workflow (FM-301/302) ===== -->
+    <string name="drawer_folder_organizer">Folder organizer</string>
+    <string name="organise_pick_prompt_title">Organize a folder</string>
+    <string name="organise_pick_prompt_body">Sort loose files into tidy category folders — Images, Videos, Documents and more. Pick a folder to start.</string>
+    <string name="organise_choose_folder">Choose folder</string>
+    <string name="organise_change_folder">Change</string>
+    <string name="organise_organize_here">Organize here</string>
+    <string name="organise_up_one_level">Up one level</string>
+    <string name="organise_no_subfolders">No subfolders here</string>
+    <string name="organise_pick_categories">What should be organized?</string>
+    <string name="organise_pick_categories_hint">Selected types move into their own subfolder. Subfolders are never touched.</string>
+    <string name="organise_preview_summary">%1$d files (%2$s) will move into category folders.</string>
+    <string name="organise_preview_destinations">Images → Images, Videos → Videos, and so on. Nothing is deleted.</string>
+    <string name="organise_preview_collisions">%1$d name conflicts — copies will be renamed, existing files kept.</string>
+    <string name="organise_running">Moving %1$d of %2$d…</string>
+    <string name="organise_cancel">Cancel</string>
+    <string name="organise_result_done">Organized %1$d files</string>
+    <string name="organise_result_failed">%1$d could not be moved</string>
+    <string name="organise_result_cancelled">Stopped early — everything already moved stays organized.</string>
+    <string name="organise_result_ok">Done</string>
+    <string name="organise_do_organize">Organize %1$d files</string>
+    <string name="organise_nothing_to_move">Nothing to move</string>
+
+    <!-- ===== R2 additions: Settings remake (FM-303) ===== -->
+    <string name="settings_browsing">Browsing</string>
+    <string name="settings_file_layout">File layout</string>
+    <string name="settings_file_layout_hint">List rows or a grid of thumbnails in the file browser</string>
+    <string name="settings_layout_list">List</string>
+    <string name="settings_layout_grid">Grid</string>
+    <string name="settings_show_hidden">Show hidden files</string>
+    <string name="settings_show_hidden_hint">Files and folders whose name starts with a dot</string>
+    <string name="settings_app_theme_current">Current theme: %1$s</string>
+    <string name="settings_organizer_hint">Sort loose files into category subfolders</string>
+    <string name="settings_analyzer_hint">See what is using your storage</string>
+    <string name="settings_optimiser_hint">Shrink photos without visible quality loss</string>
+    <string name="settings_trash_hint">Restore or permanently remove deleted files</string>
+    <string name="settings_whatsapp_hint">Find and remove old WhatsApp media</string>
 </resources>

@@ -13,6 +13,8 @@ import com.yourfiles.manager.utils.FileOperations
 import com.yourfiles.manager.utils.TrashManager
 import com.yourfiles.manager.utils.formatBytes
 import com.yourfiles.manager.utils.partialMd5
+import com.yourfiles.manager.utils.normalizeFolderPath
+import com.yourfiles.manager.domain.search.SearchEngine
 import com.yourfiles.manager.data.model.toLocalFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,6 +70,15 @@ enum class SortType(val key: String) {
 /** View mode for file list. */
 enum class ViewMode { LIST, GRID }
 
+/**
+ * Scope of a filename search (FM-304). The semantic model is explicit and
+ * consistent everywhere in the app:
+ *  - THIS_FOLDER — recursive search rooted at the folder the user is browsing.
+ *  - EVERYWHERE  — recursive search across the primary storage volume; used by
+ *    the Home/drawer "Search files" entries.
+ */
+enum class SearchScope { THIS_FOLDER, EVERYWHERE }
+
 data class ExplorerState(
     val currentPath: String = "",
     val items: List<FileItem> = emptyList(),
@@ -85,17 +96,25 @@ data class ExplorerState(
     // Sort & view state
     val sortType: SortType = SortType.DEFAULT,
     val viewMode: ViewMode = ViewMode.LIST,
+    // Search engine state (FM-304) — results already folders-first sorted
+    val searchScope: SearchScope = SearchScope.THIS_FOLDER,
+    val searchResults: List<FileItem> = emptyList(),
+    val isSearching: Boolean = false,
+    val searchScannedDirs: Int = 0,
 ) {
-    /** Derive display list: filtered by searchQuery, sorted by sortType, folders first always. */
+    /** Derive display list.
+     *
+     *  - No query: current folder listing, sorted by sortType, folders first.
+     *  - Query active: the search engine's results (recursive, folders first).
+     *    While the engine is still running this may be a partial result set —
+     *    the UI shows a live "searching" indicator.
+     */
     val displayItems: List<FileItem>
         get() {
-            var result = if (searchQuery.isEmpty()) items else items.filter {
-                it.name.contains(searchQuery, ignoreCase = true)
-            }
-            val folders = result.filter { it.isDirectory }.sortedWith(sortComparator(sortType))
-            val files = result.filter { !it.isDirectory }.sortedWith(sortComparator(sortType))
-            result = folders + files
-            return result
+            if (searchQuery.isNotEmpty()) return searchResults
+            val folders = items.filter { it.isDirectory }.sortedWith(sortComparator(sortType))
+            val files = items.filter { !it.isDirectory }.sortedWith(sortComparator(sortType))
+            return folders + files
         }
 
     /** True if clipboard has items to paste. */
@@ -140,11 +159,23 @@ class FileExplorerViewModel(
     private var loadJob: Job? = null
     private var childCountJob: Job? = null
 
+    /** Search engine job + generation counter: cancelling the job stops the
+     *  scan and the generation check guarantees a stale run can never publish
+     *  over a newer query (FM-304 — brief: "the old operation must not
+     *  incorrectly overwrite the new result"). */
+    private var searchJob: Job? = null
+    private var searchGeneration = 0
+
+    /** Show hidden (dot) files — synced from SharedPreferences on every load
+     *  so the Settings toggle takes effect immediately (FM-303). */
+    private var showHiddenFiles: Boolean = false
+
     companion object {
         private const val KEY_CURRENT_PATH = "current_path"
         private const val PREFS_NAME = "yourfiles_settings"
         private const val KEY_SORT = "browser_sort"
         private const val KEY_VIEW = "browser_view"
+        private const val KEY_SHOW_HIDDEN = "browser_show_hidden"
     }
 
     init {
@@ -153,14 +184,17 @@ class FileExplorerViewModel(
         val savedView = if (prefs.getBoolean(KEY_VIEW, false)) ViewMode.GRID else ViewMode.LIST
         _state.value = _state.value.copy(sortType = savedSort, viewMode = savedView)
 
+        showHiddenFiles = prefs.getBoolean(KEY_SHOW_HIDDEN, false)
+
         val savedPath = savedStateHandle.get<String>(KEY_CURRENT_PATH)
-        navigateTo(savedPath ?: rootPath, saveState = false)
+        navigateTo(normalizeFolderPath(savedPath, rootPath), saveState = false)
     }
 
     fun initWithNavPath(navPath: String?) {
         val savedPath = savedStateHandle.get<String>(KEY_CURRENT_PATH)
-        if (savedPath == null && navPath != null) {
-            navigateTo(navPath)
+        if (savedPath == null) {
+            // FM-305: blank nav path (Home search entry) must resolve to root.
+            navigateTo(normalizeFolderPath(navPath, rootPath))
         }
     }
 
@@ -176,6 +210,8 @@ class FileExplorerViewModel(
     fun navigateTo(path: String, saveState: Boolean = true) {
         loadJob?.cancel()
         childCountJob?.cancel()
+        searchJob?.cancel()
+        searchGeneration++
         _state.value = _state.value.copy(
             currentPath = path,
             items = emptyList(),   // clear immediately — no content flash
@@ -184,6 +220,9 @@ class FileExplorerViewModel(
             selectedItems = emptySet(),
             isMultiSelectMode = false,
             searchQuery = "",
+            searchResults = emptyList(),
+            isSearching = false,
+            searchScannedDirs = 0,
             intervalAnchor = null,
             isIntervalMode = false,
         )
@@ -191,7 +230,7 @@ class FileExplorerViewModel(
             savedStateHandle[KEY_CURRENT_PATH] = path
         }
 
-        val cached = folderCache.get(path)
+        val cached = folderCache.get(cacheKey(path))
         if (cached != null) {
             _state.value = _state.value.copy(
                 isLoading = false,
@@ -204,7 +243,7 @@ class FileExplorerViewModel(
         loadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val items = loadFolderFast(path)
-                folderCache.put(path, items)
+                folderCache.put(cacheKey(path), items)
                 if (currentPathIfFresh(path) == null) return@launch
                 _state.value = _state.value.copy(
                     isLoading = false,
@@ -225,10 +264,16 @@ class FileExplorerViewModel(
     private fun currentPathIfFresh(path: String): String? =
         _state.value.currentPath.takeIf { it == path }
 
+    /** Cache key includes the hidden-files flag so toggling the Settings switch
+     *  instantly produces fresh loads (FM-303). */
+    private fun cacheKey(path: String): String = "$path|$showHiddenFiles"
+
     /**
      * Load folder contents WITHOUT counting children (instant).
      */
     private fun loadFolderFast(path: String): List<FileItem> {
+        showHiddenFiles = getApplication<Application>().getSharedPreferences(PREFS_NAME, 0)
+            .getBoolean(KEY_SHOW_HIDDEN, false) // re-read per load (FM-303)
         val dir = File(path)
         if (!dir.exists() || !dir.isDirectory) {
             throw IllegalArgumentException("Directory not found: $path")
@@ -237,7 +282,7 @@ class FileExplorerViewModel(
         if (entries == null) return emptyList()
 
         return entries
-            .filter { !it.name.startsWith(".") }
+            .filter { showHiddenFiles || !it.name.startsWith(".") }
             .map { FileItem.fromFile(it) }
             .sortedWith(compareByDescending<FileItem> { it.isDirectory }.thenBy { it.name.lowercase() })
     }
@@ -274,14 +319,70 @@ class FileExplorerViewModel(
                 if (changed) {
                     _state.value = _state.value.copy(items = currentItems)
                     // Keep the cache in sync so cache hits render correct counts.
-                    folderCache.put(path, currentItems)
+                    folderCache.put(cacheKey(path), currentItems)
                 }
             }
         }
     }
 
+    /**
+     * Run a filename search (FM-304). Cancels any in-flight search first —
+     * a newer query always wins, and the generation counter makes stale
+     * publication impossible even under scheduler races.
+     */
     fun setSearchQuery(query: String) {
+        searchJob?.cancel()
+        val gen = ++searchGeneration
         _state.value = _state.value.copy(searchQuery = query)
+
+        if (query.isBlank()) {
+            _state.value = _state.value.copy(
+                searchResults = emptyList(),
+                isSearching = false,
+                searchScannedDirs = 0,
+            )
+            return
+        }
+
+        val scopeRoot = when (_state.value.searchScope) {
+            SearchScope.THIS_FOLDER -> _state.value.currentPath.ifBlank { rootPath }
+            SearchScope.EVERYWHERE -> rootPath
+        }
+
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            _state.value = _state.value.copy(isSearching = true, searchResults = emptyList(), searchScannedDirs = 0)
+            try {
+                val hits = SearchEngine.search(File(scopeRoot), query) { progress ->
+                    if (searchGeneration == gen) {
+                        _state.value = _state.value.copy(searchScannedDirs = progress.directoriesScanned)
+                    }
+                }
+                if (searchGeneration != gen) return@launch // stale run — never publish
+                val mapped = hits.map { hit ->
+                    FileItem(
+                        name = hit.name,
+                        path = hit.path,
+                        isDirectory = hit.isDirectory,
+                        size = hit.size,
+                        lastModified = hit.lastModified,
+                    )
+                }
+                _state.value = _state.value.copy(searchResults = mapped, isSearching = false)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // cancelled by a newer query — correct behaviour
+            } catch (e: Exception) {
+                if (searchGeneration != gen) return@launch
+                _state.value = _state.value.copy(searchResults = emptyList(), isSearching = false)
+            }
+        }
+    }
+
+    /** Switch search scope; re-runs the current query in the new scope. */
+    fun setSearchScope(scope: SearchScope) {
+        if (_state.value.searchScope == scope) return
+        _state.value = _state.value.copy(searchScope = scope)
+        val q = _state.value.searchQuery
+        if (q.isNotEmpty()) setSearchQuery(q)
     }
 
     fun setSortType(sortType: SortType) {
@@ -449,8 +550,8 @@ class FileExplorerViewModel(
                 FileOperations.copy(paths, targetDir, policy)
             }
             // Invalidate caches for destination and source folders
-            folderCache.remove(targetDir.absolutePath)
-            paths.forEach { p -> File(p).parent?.let { folderCache.remove(it) } }
+            folderCache.remove(cacheKey(targetDir.absolutePath))
+            paths.forEach { p -> File(p).parent?.let { folderCache.remove(cacheKey(it)) } }
             // Cut only clears the clipboard when the move fully succeeded;
             // otherwise the user can retry elsewhere.
             if (isCut && result.isFullSuccess) {
@@ -485,8 +586,8 @@ class FileExplorerViewModel(
             if (result.moved.isNotEmpty()) {
                 fileUseCases.deleteFiles(result.moved.keys.toList())
             }
-            folderCache.remove(_state.value.currentPath)
-            pathsToDelete.forEach { p -> File(p).parent?.let { folderCache.remove(it) } }
+            folderCache.remove(cacheKey(_state.value.currentPath))
+            pathsToDelete.forEach { p -> File(p).parent?.let { folderCache.remove(cacheKey(it)) } }
             _events.value = ExplorerEvent.DeleteDone(result, result.moved)
             withContext(Dispatchers.Main) {
                 navigateTo(_state.value.currentPath)
@@ -524,7 +625,7 @@ class FileExplorerViewModel(
             val newFile = File(oldFile.parentFile, newName)
             val ok = oldFile.renameTo(newFile)
             if (ok) {
-                folderCache.remove(_state.value.currentPath)
+                folderCache.remove(cacheKey(_state.value.currentPath))
                 _events.value = ExplorerEvent.RenameDone(true)
                 withContext(Dispatchers.Main) {
                     navigateTo(_state.value.currentPath)
@@ -548,7 +649,7 @@ class FileExplorerViewModel(
             val dir = File(_state.value.currentPath, folderName)
             val ok = dir.mkdirs()
             if (ok) {
-                folderCache.remove(_state.value.currentPath)
+                folderCache.remove(cacheKey(_state.value.currentPath))
                 _events.value = ExplorerEvent.CreateFolderDone(true)
                 withContext(Dispatchers.Main) { navigateTo(_state.value.currentPath) }
             } else {

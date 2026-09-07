@@ -67,9 +67,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -126,6 +129,7 @@ import com.yourfiles.manager.presentation.vm.ExplorerEvent
 import com.yourfiles.manager.presentation.vm.ExplorerState
 import com.yourfiles.manager.presentation.vm.FileExplorerViewModel
 import com.yourfiles.manager.presentation.vm.PasteConflict
+import com.yourfiles.manager.presentation.vm.SearchScope
 import com.yourfiles.manager.presentation.vm.SortType
 import com.yourfiles.manager.presentation.vm.ViewMode
 import com.yourfiles.manager.utils.formatBytes
@@ -152,6 +156,7 @@ fun sortTypeLabel(sort: SortType): String = when (sort) {
 fun FileBrowserScreen(
     initialPath: String? = null,
     startInSearch: Boolean = false,
+    startInGlobalSearch: Boolean = false,
     onOpenDrawer: () -> Unit,
     viewModel: FileExplorerViewModel = viewModel(),
 ) {
@@ -201,6 +206,10 @@ fun FileBrowserScreen(
 
     LaunchedEffect(Unit) {
         viewModel.initWithNavPath(initialPath)
+        if (startInGlobalSearch) {
+            // Home/drawer "Search files" entry: everywhere scope (FM-304)
+            viewModel.setSearchScope(SearchScope.EVERYWHERE)
+        }
         if (startInSearch) isSearchActive = true
     }
 
@@ -558,6 +567,7 @@ fun FileBrowserScreen(
                     query = searchTextInput,
                     onQueryChange = { searchTextInput = it },
                     folderName = viewModel.getCurrentFolderName(rootStorageLabel),
+                    isGlobalScope = state.searchScope == SearchScope.EVERYWHERE,
                     focusRequester = searchFocusRequester,
                     onClose = {
                         isSearchActive = false
@@ -576,7 +586,14 @@ fun FileBrowserScreen(
                     container = barContainer,
                     content = barContent,
                     onOpenDrawer = onOpenDrawer,
-                    onSearch = { isSearchActive = true },
+                    onSearch = {
+                        // Browser-native search opens in the current-folder scope
+                        // (the placeholder advertises "Search in <folder>"); the
+                        // scope chips let the user widen it. Home/drawer entries
+                        // set EVERYWHERE instead (FM-304 consistency).
+                        viewModel.setSearchScope(SearchScope.THIS_FOLDER)
+                        isSearchActive = true
+                    },
                     onSort = { showSortMenu = true },
                     onToggleView = { viewModel.toggleViewMode() },
                     onOrganise = {
@@ -645,22 +662,33 @@ fun FileBrowserScreen(
             }
         },
     ) { paddingValues ->
-        if (state.error != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center,
-            ) {
-                EmptyStateView(
-                    icon = Icons.Outlined.Info,
-                    title = stringResource(R.string.browser_error),
-                    subtitle = state.error,
-                    actionLabel = stringResource(R.string.browser_retry),
-                    onAction = { viewModel.navigateTo(state.currentPath) },
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+        ) {
+            // Search status: scope chips + live "searching" indicator (FM-304)
+            if (isSearchActive) {
+                SearchStatusHeader(
+                    state = state,
+                    folderName = viewModel.getCurrentFolderName(rootStorageLabel),
+                    onSelectScope = { viewModel.setSearchScope(it) },
                 )
             }
-        } else {
+            if (state.error != null) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EmptyStateView(
+                        icon = Icons.Outlined.Info,
+                        title = stringResource(R.string.browser_error),
+                        subtitle = state.error,
+                        actionLabel = stringResource(R.string.browser_retry),
+                        onAction = { viewModel.navigateTo(state.currentPath) },
+                    )
+                }
+            } else {
             if (state.viewMode == ViewMode.GRID) {
                 LazyVerticalGrid(
                     state = gridScrollState,
@@ -786,6 +814,7 @@ fun FileBrowserScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -816,6 +845,58 @@ private fun shareSelectedFiles(context: android.content.Context, state: Explorer
         }
     }
     context.startActivity(Intent.createChooser(intent, title))
+}
+
+// ===== SEARCH STATUS HEADER (scope chips + live progress — FM-304) =====
+
+@Composable
+private fun SearchStatusHeader(
+    state: ExplorerState,
+    folderName: String,
+    onSelectScope: (SearchScope) -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = state.searchScope == SearchScope.THIS_FOLDER,
+                    onClick = { onSelectScope(SearchScope.THIS_FOLDER) },
+                    label = {
+                        Text(
+                            stringResource(R.string.browser_scope_this_folder, folderName),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                FilterChip(
+                    selected = state.searchScope == SearchScope.EVERYWHERE,
+                    onClick = { onSelectScope(SearchScope.EVERYWHERE) },
+                    label = { Text(stringResource(R.string.browser_scope_everywhere)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    ),
+                )
+            }
+            if (state.isSearching) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.weight(1f).height(3.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.browser_searching, state.searchScannedDirs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }
 
 // ===== SELECTION TOP BAR =====
@@ -872,6 +953,7 @@ private fun SearchTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     folderName: String,
+    isGlobalScope: Boolean,
     focusRequester: FocusRequester,
     onClose: () -> Unit,
     onClear: () -> Unit,
@@ -883,7 +965,12 @@ private fun SearchTopBar(
                 onValueChange = onQueryChange,
                 placeholder = {
                     Text(
-                        stringResource(R.string.browser_search_in, folderName),
+                        // Scope-honest placeholder (FM-304): the scope chips
+                        // below the bar control where search actually looks.
+                        if (isGlobalScope)
+                            stringResource(R.string.browser_search_everywhere)
+                        else
+                            stringResource(R.string.browser_search_in, folderName),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
