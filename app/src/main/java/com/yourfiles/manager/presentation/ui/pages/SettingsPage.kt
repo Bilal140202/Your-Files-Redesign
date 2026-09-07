@@ -21,10 +21,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Topic
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,6 +42,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -56,19 +64,37 @@ import com.yourfiles.manager.R
 import com.yourfiles.manager.app.AppThemeManager
 import com.yourfiles.manager.app.DarkModePref
 import com.yourfiles.manager.app.DarkModeSetting
+import com.yourfiles.manager.app.LocalNavController
+import com.yourfiles.manager.app.Routes
 import com.yourfiles.manager.presentation.ui.components.BackNavigationIconCompose
 
 private const val PRIVACY_POLICY_URL = "https://bilal140202.github.io/Your-Files-Android/privacy-policy.html"
+private const val PREFS_NAME = "yourfiles_settings"
+private const val KEY_VIEW = "browser_view"
+private const val KEY_SHOW_HIDDEN = "browser_show_hidden"
 
+/**
+ * Settings (FM-303): rebuilt information architecture —
+ *   Appearance (how it looks) · Browsing (how files behave) ·
+ *   Tools (shortcuts) · About.
+ * Every row answers "what will happen if I change this?" via its subtitle.
+ * Browsing prefs write the SAME keys the file browser reads, so changes
+ * apply on the next folder load without any sync glue.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsPage() {
     val context = LocalContext.current
+    val navController = LocalNavController.current
 
     val darkMode by remember { DarkModeSetting.mode }
     val currentThemeIndex by remember { AppThemeManager.currentThemeIndex }
     val themes = remember { AppThemeManager.themes }
     var showThemePicker by remember { mutableStateOf(false) }
+
+    val prefs = remember { context.getSharedPreferences(PREFS_NAME, 0) }
+    var showHidden by remember { mutableStateOf(prefs.getBoolean(KEY_SHOW_HIDDEN, false)) }
+    var gridView by remember { mutableStateOf(prefs.getBoolean(KEY_VIEW, false)) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -93,7 +119,6 @@ fun SettingsPage() {
             SettingGroupHeader(stringResource(R.string.settings_appearance))
 
             SettingGroup {
-                // Dark mode: Light / Dark / Follow system (restores advertised behavior)
                 SettingRow(
                     icon = Icons.Outlined.Contrast,
                     title = stringResource(R.string.settings_dark_mode),
@@ -135,7 +160,10 @@ fun SettingsPage() {
                 SettingRow(
                     icon = Icons.Outlined.Palette,
                     title = stringResource(R.string.settings_app_theme),
-                    subtitle = themes[currentThemeIndex].name,
+                    subtitle = stringResource(
+                        R.string.settings_app_theme_current,
+                        themes[currentThemeIndex].name,
+                    ),
                     onClick = { showThemePicker = true },
                 ) {
                     Box(
@@ -153,6 +181,99 @@ fun SettingsPage() {
                         )
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // ── Browsing ───────────────────────────────────────────────
+            SettingGroupHeader(stringResource(R.string.settings_browsing))
+
+            SettingGroup {
+                // Default file layout — writes the browser's persisted pref
+                SettingRow(
+                    icon = if (gridView) Icons.Outlined.GridView else Icons.Outlined.ViewList,
+                    title = stringResource(R.string.settings_file_layout),
+                    subtitle = stringResource(R.string.settings_file_layout_hint),
+                ) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                    ) {
+                        val options = listOf(false to R.string.settings_layout_list, true to R.string.settings_layout_grid)
+                        options.forEachIndexed { index, (isGrid, labelRes) ->
+                            SegmentedButton(
+                                selected = gridView == isGrid,
+                                onClick = {
+                                    gridView = isGrid
+                                    prefs.edit().putBoolean(KEY_VIEW, isGrid).apply()
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                                label = {
+                                    Text(
+                                        stringResource(labelRes),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            SettingGroup {
+                SettingRow(
+                    icon = Icons.Outlined.Topic,
+                    title = stringResource(R.string.settings_show_hidden),
+                    subtitle = stringResource(R.string.settings_show_hidden_hint),
+                ) {
+                    Switch(
+                        checked = showHidden,
+                        onCheckedChange = { checked ->
+                            showHidden = checked
+                            prefs.edit().putBoolean(KEY_SHOW_HIDDEN, checked).apply()
+                        },
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // ── Tools ──────────────────────────────────────────────────
+            SettingGroupHeader(stringResource(R.string.drawer_section_tools_res))
+
+            SettingGroup {
+                SettingRow(
+                    icon = Icons.Outlined.Topic,
+                    title = stringResource(R.string.drawer_folder_organizer),
+                    subtitle = stringResource(R.string.settings_organizer_hint),
+                    onClick = { navController.navigate(Routes.FOLDER_ORGANISER) },
+                )
+                SettingRow(
+                    icon = Icons.Outlined.Analytics,
+                    title = stringResource(R.string.drawer_storage_analyzer),
+                    subtitle = stringResource(R.string.settings_analyzer_hint),
+                    onClick = { navController.navigate(Routes.ANALYZER) },
+                )
+                SettingRow(
+                    icon = Icons.Outlined.PhotoSizeSelectLarge,
+                    title = stringResource(R.string.drawer_image_optimiser),
+                    subtitle = stringResource(R.string.settings_optimiser_hint),
+                    onClick = { navController.navigate(Routes.OPTIMISE_IMAGES) },
+                )
+                SettingRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    title = stringResource(R.string.home_tool_recycle_bin),
+                    subtitle = stringResource(R.string.settings_trash_hint),
+                    onClick = { navController.navigate(Routes.TRASH) },
+                )
+                SettingRow(
+                    icon = Icons.Outlined.ChatBubbleOutline,
+                    title = stringResource(R.string.cleaner_whatsapp),
+                    subtitle = stringResource(R.string.settings_whatsapp_hint),
+                    onClick = { navController.navigate(Routes.FLAT_WHATSAPP_FILE_MANAGER) },
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
