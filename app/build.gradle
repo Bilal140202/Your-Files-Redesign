@@ -9,7 +9,11 @@ plugins {
 android {
     compileSdkVersion 36
     Properties properties = new Properties()
-    properties.load(project.rootProject.file("local.properties").newDataInputStream())
+    // local.properties is machine-specific and absent on a fresh clone or in CI.
+    def localProps = project.rootProject.file("local.properties")
+    if (localProps.exists()) {
+        properties.load(new FileInputStream(localProps))
+    }
 
     defaultConfig {
         applicationId "com.yourfiles.manager"
