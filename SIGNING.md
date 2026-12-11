@@ -10,6 +10,8 @@ The Your Files release key is not in this repo and must never be.
 | Repo secrets | `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | Bilal140202/Your-Files-Redesign, Actions secrets |
 | Vault | the keystore password as a saved login | vault entry "Your Files release keystore password" |
 
+The Drive folder holds the key and this note but deliberately no `keystore.properties`: the password is kept in the vault entry and in the repo secrets, never as plaintext next to the key. To rebuild the properties file, read the password from the vault entry and write `storeFile`, `storePassword`, `keyAlias=yourfiles`, `keyPassword`.
+
 ## Identity
 
 - Alias: `yourfiles`
