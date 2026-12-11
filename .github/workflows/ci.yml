@@ -62,8 +62,9 @@ jobs:
           BT="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* | tail -1)"
           "$BT/apksigner" verify --print-certs "$APK" > certs.txt || true
           cat certs.txt
-          if grep -qi "CN=Android Debug" certs.txt; then echo "release APK is signed with the debug key"; exit 1; fi
-          grep -qi "1f3177c5e6fdd83b4fd52ce43189f6c038c0def1c3d356a8268baa6b7e823648" certs.txt || { echo "release APK is not signed with the Your Files release key"; exit 1; }
+          if grep -qi "cn=android debug" certs.txt; then echo "release APK is signed with the debug key"; exit 1; fi
+          tr -d ':' < certs.txt | tr 'A-Z' 'a-z' > certs.norm
+          grep -q "1f3177c5e6fdd83b4fd52ce43189f6c038c0def1c3d356a8268baa6b7e823648" certs.norm || { echo "release APK is not signed with the release key"; exit 1; }
 
       - name: Upload release APK
         uses: actions/upload-artifact@v4
