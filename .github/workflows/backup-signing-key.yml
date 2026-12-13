@@ -38,7 +38,7 @@ jobs:
             echo "# Your Files (Redesign) release signing key"
             echo
             echo "Private backup of the release signing key for Bilal140202/Your-Files-Redesign"
-            echo "(app id com.ansaribilal.yourfiles, the same app id as the published APKs)."
+            echo "(app id com.yourfiles.manager)."
             echo "Losing this key means the app can never be updated again: Android only installs an"
             echo "update over an existing app when both are signed with the same key. Keep private."
             echo
