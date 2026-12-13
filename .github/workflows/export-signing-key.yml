@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           TARGET="${{ inputs.target_repo }}"
-          for pair in "KEYSTORE_BASE64:KEYSTORE_BASE64" "KEYSTORE_PASSWORD:KEYSTORE_PASSWORD" "KEY_PASSWORD:KEY_PASSWORD" "KEY_ALIAS:KEY_ALIAS"; do
+          for pair in "KEYSTORE_B64:KEYSTORE_BASE64" "STORE_PASSWORD:KEYSTORE_PASSWORD" "KEY_PASSWORD:KEY_PASSWORD" "KEY_ALIAS:KEY_ALIAS"; do
             src="${pair%%:*}"; dst="${pair##*:}"
             val="$(printenv "$src")"
             if [ -z "$val" ]; then echo "::error::$src is empty on this repository"; exit 1; fi
