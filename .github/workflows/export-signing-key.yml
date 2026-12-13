@@ -1,0 +1,39 @@
+name: Export signing key to the reelsforge mirror (one time)
+
+# Runs once, on this account, purely to copy this repository's signing secrets into
+# the mirror repository on reelsforge. The values are read from this repository's own
+# Actions secrets, piped straight into the target repository's secrets through the API,
+# and never printed, logged or uploaded as an artifact. Delete this workflow and the
+# temporary token secret once the mirror has the key.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: 'reelsforge repository that should receive the key, owner/name'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy the signing secrets to the mirror
+        env:
+          GH_TOKEN: ${{ secrets.REELSFORGE_EXPORT_TOKEN }}
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          TARGET="${{ inputs.target_repo }}"
+          for pair in "KEYSTORE_BASE64:KEYSTORE_BASE64" "KEYSTORE_PASSWORD:KEYSTORE_PASSWORD" "KEY_PASSWORD:KEY_PASSWORD" "KEY_ALIAS:KEY_ALIAS"; do
+            src="${pair%%:*}"; dst="${pair##*:}"
+            val="$(printenv "$src")"
+            if [ -z "$val" ]; then echo "::error::$src is empty on this repository"; exit 1; fi
+            printf '%s' "$val" | gh secret set "$dst" --repo "$TARGET"
+            echo "copied $src -> $TARGET/$dst"
+          done
